@@ -308,11 +308,12 @@ typedef struct {
 } MagicMapCast;
 
 /* CSB map spells need a magic map in the action hand. DAIN, ROS, and KU add a map layer for a time;
-   NETA keeps the map of the party square and direction. cast is false without the map; disabled_ticks is set on the
-   NETA path only. */
-static MagicMapCast cast_magic_map(int16_t champion_index, uint16_t type, int16_t power)
+   NETA keeps the map of the party square and direction. cast is false without the map; disabled_ticks is the one of
+   the spell, NETA sets its own. */
+static MagicMapCast cast_magic_map(int16_t champion_index, const Spell *spell, int16_t power)
 {
-    MagicMapCast result = {true, 0};
+    uint16_t type = spell->type;
+    MagicMapCast result = {true, spell->disabled_ticks};
     Champion *c = &g_champions[champion_index];
     if (!is_magic_map(c->slots[SLOT_HAND_ACTION])) {
         magic_print_spell_failure(champion_index, SPELL_FAILURE_NEEDS_MAGIC_MAP, 0);
@@ -363,11 +364,10 @@ static int16_t cast_effect(int16_t champion_index, const Spell *spell, int16_t p
         cast_other(champion_index, spell->type, power);
         break;
     case SPELL_KIND_MAGIC_MAP: {
-        MagicMapCast map_cast = cast_magic_map(champion_index, spell->type, power);
+        MagicMapCast map_cast = cast_magic_map(champion_index, spell, power);
         if (!map_cast.cast)
             return SPELL_CAST_FAILURE_NEEDS_FLASK; /* the symbols stay, as without a flask */
-        if (spell->type == MAGIC_MAP_NETA)
-            *disabled_ticks = map_cast.disabled_ticks;
+        *disabled_ticks = map_cast.disabled_ticks;
     } break;
     }
     return SPELL_CAST_SUCCESS;
