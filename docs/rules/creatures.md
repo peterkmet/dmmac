@@ -211,6 +211,7 @@ Then the explosion disappears.
 ## Kept quirks
 
 - `wander_step` reads the party-blocked result of the last step test, even when it skips the test. The value survives between turns; `group_reset` does not clear it.
+- `party_add_scent_strength` finds a scent from the oldest end of `g_party.scents` but writes the strength at the mirrored index of `g_party.scent_strengths`, so the added strength can land on another square of the trail.
 - A group turn remembers its square and group thing (`last_turn` in `group.c`) until the next group turn. A group that becomes active plays its flip sound at this square, and a group off the party map tests teleporters with this thing.
 
 ## Deviations from the original

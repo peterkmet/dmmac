@@ -104,7 +104,7 @@ void party_add_scent_strength(int16_t x, int16_t y, int16_t strength_and_flags)
     int16_t value = keep_larger ? strength_and_flags & ~SCENT_KEEP_LARGER : strength_and_flags;
     uint16_t scent = party_pack_position(g_current_map_index, x, y);
     for (uint16_t i = 0; i < g_party.scent_count; i++) {
-        uint16_t s = g_party.scent_count - 1 - i;
+        uint16_t s = g_party.scent_count - 1 - i; /* kept quirk: the strength runs backward from the scent */
         if (g_party.scents[i] != scent)
             continue;
         if (!found) {
