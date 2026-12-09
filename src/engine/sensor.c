@@ -50,14 +50,9 @@ void sensor_add_event(int16_t event_type, Location at, int16_t cell, int16_t eff
     timeline_add_event(&event);
 }
 
-/* All living champions share the experience, or the leader gets all of it. */
-static void add_skill_experience(uint16_t skill, uint16_t experience, bool leader_only)
+/* All living champions share the experience. */
+static void share_skill_experience(uint16_t skill, uint16_t experience)
 {
-    if (leader_only) {
-        if (g_leader_index != -1)
-            champion_add_skill_experience(g_leader_index, skill, experience);
-        return;
-    }
     for (uint16_t i = 0; i < g_party_champion_count; i++)
         if (g_champions[i].current_health)
             champion_add_skill_experience(i, skill, experience / g_party_champion_count);
@@ -68,38 +63,45 @@ static bool is_rotation_sensor(uint16_t thing)
     return THING_TYPE(thing) == THING_SENSOR && (rotation.cell == ANY_CELL || THING_CELL(thing) == rotation.cell);
 }
 
+/* The first sensor of the rotation cell moves behind the last one; nothing moves with fewer than two sensors. */
+static void rotate_cell_sensors(void)
+{
+    int16_t x = rotation.at.x;
+    int16_t y = rotation.at.y;
+    uint16_t first = map_get_square_first_thing(x, y);
+    while (first != THING_ENDOFLIST && !is_rotation_sensor(first))
+        first = rec_thing_next(first);
+    uint16_t second = first == THING_ENDOFLIST ? THING_ENDOFLIST : rec_thing_next(first);
+    while (second != THING_ENDOFLIST && !is_rotation_sensor(second))
+        second = rec_thing_next(second);
+    if (second == THING_ENDOFLIST)
+        return;
+    map_unlink_thing_from_list(first, 0, x, y);
+    uint16_t last = second;
+    for (uint16_t t = rec_thing_next(second); t != THING_ENDOFLIST && THING_TYPE(t) == THING_SENSOR;
+         t = rec_thing_next(t))
+        if (is_rotation_sensor(t))
+            last = t;
+    rec_thing_set_next(first, rec_thing_next(last));
+    rec_thing_set_next(last, first);
+}
+
 void sensor_process_rotation_effect(void)
 {
-    if (rotation.effect == -1)
-        return;
-    if (rotation.effect == LOCAL_EFFECT_ROTATE_SENSORS_1 || rotation.effect == LOCAL_EFFECT_ROTATE_SENSORS) {
-        int16_t x = rotation.at.x;
-        int16_t y = rotation.at.y;
-        uint16_t first = map_get_square_first_thing(x, y);
-        while (first != THING_ENDOFLIST && !is_rotation_sensor(first))
-            first = rec_thing_next(first);
-        uint16_t second = first == THING_ENDOFLIST ? THING_ENDOFLIST : rec_thing_next(first);
-        while (second != THING_ENDOFLIST && !is_rotation_sensor(second))
-            second = rec_thing_next(second);
-        if (second != THING_ENDOFLIST) {
-            map_unlink_thing_from_list(first, 0, x, y);
-            uint16_t last = second;
-            for (uint16_t t = rec_thing_next(second); t != THING_ENDOFLIST && THING_TYPE(t) == THING_SENSOR;
-                 t = rec_thing_next(t))
-                if (is_rotation_sensor(t))
-                    last = t;
-            rec_thing_set_next(first, rec_thing_next(last));
-            rec_thing_set_next(last, first);
-        }
-    }
+    if (rotation.effect == LOCAL_EFFECT_ROTATE_SENSORS_1 || rotation.effect == LOCAL_EFFECT_ROTATE_SENSORS)
+        rotate_cell_sensors();
     rotation.effect = -1;
 }
 
-/* Experience for the party, or a rotation of the cell sensors after the sensor pass. */
+/* Experience for the party (or for the leader from a sensor in one cell), or a rotation of the cell sensors after the
+   sensor pass. */
 static void trigger_local_effect(int16_t local_effect, int16_t x, int16_t y, int16_t cell)
 {
     if (local_effect == LOCAL_EFFECT_EXPERIENCE) {
-        add_skill_experience(SKILL_STEAL, SENSOR_EXPERIENCE, cell != ANY_CELL);
+        if (cell == ANY_CELL)
+            share_skill_experience(SKILL_STEAL, SENSOR_EXPERIENCE);
+        else if (g_leader_index != -1)
+            champion_add_skill_experience(g_leader_index, SKILL_STEAL, SENSOR_EXPERIENCE);
         return;
     }
     rotation.effect = local_effect;
@@ -282,11 +284,10 @@ bool sensor_is_wall_triggered(int16_t x, int16_t y, int16_t cell)
     count_cell_sensors(first, remaining);
     uint16_t previous = first;
     for (uint16_t t = first; t != THING_ENDOFLIST; previous = t, t = rec_thing_next(t)) {
-        if (THING_TYPE(t) != THING_SENSOR) {
-            if (THING_TYPE(t) > THING_SENSOR)
-                break;
+        if (THING_TYPE(t) > THING_SENSOR)
+            break;
+        if (THING_TYPE(t) != THING_SENSOR)
             continue;
-        }
         uint16_t sensor = t;
         uint16_t sensor_cell = THING_CELL(t);
         remaining[sensor_cell]--;
@@ -467,11 +468,10 @@ void sensor_process_thing_change(int16_t x, int16_t y, uint16_t thing, bool part
     if (add && !party)
         map_link_thing_to_list(thing, 0, x, y);
     for (uint16_t t = map_get_square_first_thing(x, y); t != THING_ENDOFLIST; t = rec_thing_next(t)) {
-        if (THING_TYPE(t) != THING_SENSOR) {
-            if (THING_TYPE(t) > THING_SENSOR)
-                break;
+        if (THING_TYPE(t) > THING_SENSOR)
+            break;
+        if (THING_TYPE(t) != THING_SENSOR)
             continue;
-        }
         if (rec_sensor_type(t) == SENSOR_DISABLED)
             continue;
         if (!wall)
