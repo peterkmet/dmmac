@@ -33,6 +33,8 @@ void os_log(const char *format, ...) __attribute__((format(printf, 1, 2)));
 _Noreturn void os_fatal(const char *format, ...) __attribute__((format(printf, 1, 2)));
 /* Zeroed memory of length bytes, at least 1; calls os_fatal when there is no memory, so it never returns NULL. */
 void *os_alloc(size_t length);
+/* Resizes memory to length bytes, at least 1; calls os_fatal when there is no memory, so it never returns NULL. */
+void *os_realloc(void *memory, size_t length);
 
 /* Makes the folder. True when the folder exists afterwards (also when it existed before); false when no hook is set. */
 bool os_make_folder(const char *path);

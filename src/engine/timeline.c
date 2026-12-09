@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #include "timeline.h"
+#include "os.h"
 #include "event.h"
 #include "game.h"
 #include "sensor.h"
@@ -18,10 +19,12 @@ bool timeline_allocate(int16_t capacity)
 {
     free(g_timeline.events);
     free(g_timeline.heap);
-    g_timeline.events = capacity > 0 ? calloc(capacity, sizeof *g_timeline.events) : NULL;
-    g_timeline.heap = capacity > 0 ? calloc(capacity, sizeof *g_timeline.heap) : NULL;
-    if (!g_timeline.events || !g_timeline.heap)
+    g_timeline.events = NULL;
+    g_timeline.heap = NULL;
+    if (capacity <= 0)
         return false;
+    g_timeline.events = os_alloc(capacity * sizeof *g_timeline.events);
+    g_timeline.heap = os_alloc(capacity * sizeof *g_timeline.heap);
     for (uint16_t i = 0; i < capacity; i++)
         g_timeline.events[i].map_time = i + 1;
     g_timeline.events[capacity - 1].map_time = FREE_LIST_END;

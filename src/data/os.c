@@ -50,6 +50,14 @@ void *os_alloc(size_t length)
     return p;
 }
 
+void *os_realloc(void *memory, size_t length)
+{
+    void *grown = realloc(memory, length ? length : 1);
+    if (!grown)
+        os_fatal("out of memory: %" PRIu64 " bytes", (uint64_t)length);
+    return grown;
+}
+
 bool os_make_folder(const char *path)
 {
     return g_os_make_folder_hook && g_os_make_folder_hook(path);

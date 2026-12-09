@@ -2,6 +2,7 @@
 #include "savefile.h"
 #include "adventure.h"
 #include "bytes.h"
+#include "os.h"
 #include "random.h"
 #include <stdlib.h>
 #include <string.h>
@@ -110,9 +111,7 @@ bool savefile_decode(const uint8_t *file, uint32_t size, SaveFile *save)
     memset(save, 0, sizeof *save);
     if (!file || size < SAVE_HEADER_BYTES)
         return false;
-    save->data = malloc(size);
-    if (!save->data)
-        return false;
+    save->data = os_alloc(size);
     save->owns_data = true;
     save->header = save->data;
     uint8_t *d = save->header;
@@ -157,9 +156,7 @@ uint8_t *savefile_encode(const SaveFile *save, uint32_t *out_size)
             return NULL;
         total += save->block_size[i];
     }
-    uint8_t *out = malloc(total);
-    if (!out)
-        return NULL;
+    uint8_t *out = os_alloc(total);
     memcpy(out, save->header, SAVE_HEADER_BYTES);
     uint32_t pos = SAVE_HEADER_BYTES;
     for (int i = 0; i < SAVE_BLOCKS; i++) {

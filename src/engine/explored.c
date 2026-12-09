@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #include "explored.h"
+#include "os.h"
 #include "dungeon.h"
 #include "game.h"
 #include "map.h"
@@ -37,7 +38,7 @@ void explored_reset(void)
 {
     free(seen);
     seen_size = first_square(dungeon_map_count());
-    seen = calloc(seen_size ? seen_size : 1, 1);
+    seen = os_alloc(seen_size);
 }
 
 static bool is_on_map(int16_t map, int16_t x, int16_t y)
@@ -51,7 +52,7 @@ static uint8_t *get_seen_square(int16_t map, int16_t x, int16_t y)
 {
     if (!seen)
         explored_reset();
-    if (!seen || !is_on_map(map, x, y))
+    if (!is_on_map(map, x, y))
         return NULL;
     return seen + first_square(map) + (size_t)x * dungeon_map_height(map) + y;
 }
@@ -144,16 +145,14 @@ void explored_mark_visible(Position place, int16_t direction)
         }
 }
 
-bool explored_save(uint8_t **out_data, size_t *out_length)
+void explored_save(uint8_t **out_data, size_t *out_length)
 {
     if (!seen)
         explored_reset();
     int16_t map_count = dungeon_map_count();
     size_t size = EXPLORED_HEADER_SIZE + 2 * (size_t)map_count + seen_size;
-    uint8_t *out = malloc(size);
+    uint8_t *out = os_alloc(size);
     uint8_t *p = out;
-    if (!out)
-        return false;
     memcpy(p, SAVE_MAGIC, EXPLORED_MAGIC_SIZE);
     p += EXPLORED_MAGIC_SIZE;
     *p++ = EXPLORED_VERSION;
@@ -165,7 +164,6 @@ bool explored_save(uint8_t **out_data, size_t *out_length)
     memcpy(p, seen, seen_size);
     *out_data = out;
     *out_length = size;
-    return true;
 }
 
 bool explored_load(const uint8_t *buf, size_t len)

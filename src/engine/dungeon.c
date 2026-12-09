@@ -3,6 +3,7 @@
 #include "adventure.h"
 #include "bytes.h"
 #include "file.h"
+#include "os.h"
 #include "tables.h"
 #include "map.h"
 #include "party.h"
@@ -56,13 +57,13 @@ static int32_t load_remaining;
 
 static void *alloc(size_t n)
 {
-    return blocks[block_count++] = calloc(n ? n : 1, 1);
+    return blocks[block_count++] = os_alloc(n);
 }
 
 /* Copies the next n bytes of the dungeon file to dst and adds them to the checksum. */
 static bool read_summed_block(uint8_t *dst, uint16_t *sum, int32_t n)
 {
-    if (!dst || load_remaining < n)
+    if (load_remaining < n)
         return false;
     memcpy(dst, load_cursor, n);
     load_cursor += n;
@@ -163,8 +164,6 @@ static bool read_maps(int16_t maps, uint16_t *sum)
     if (!read_summed_block(g_dungeon_maps, sum, maps * MAP_BYTES))
         return false;
     g_dungeon_map_first_column = alloc(maps * 2);
-    if (!g_dungeon_map_first_column)
-        return false;
     int16_t columns = 0;
     for (int16_t m = 0; m < maps; m++) {
         g_dungeon_map_first_column[m] = columns;
@@ -231,8 +230,6 @@ static bool build_map_columns(int16_t maps)
             return false;
     uint8_t ***columns = alloc(maps * sizeof *columns);
     uint8_t **cols = alloc(g_dungeon_column_count * sizeof *cols);
-    if (!columns || !cols)
-        return false;
     for (int16_t m = 0; m < maps; m++) {
         columns[m] = cols + g_dungeon_map_first_column[m];
         uint8_t **c = columns[m];
@@ -352,7 +349,7 @@ bool dungeon_load(const char *path)
     if (ok && be16(file) == DUNGEON_COMPRESSED_MAGIC) {
         load_remaining = be32(file + 2);
         g_dungeon_id = be16(file + 6);
-        unpacked = load_remaining > 0 && load_remaining <= MAX_DUNGEON_SIZE ? malloc(load_remaining) : NULL;
+        unpacked = load_remaining > 0 && load_remaining <= MAX_DUNGEON_SIZE ? os_alloc(load_remaining) : NULL;
         load_cursor = unpacked;
         ok = unpacked && dungeon_decompress(file + COMPRESSED_HEADER_BYTES, (int32_t)size - COMPRESSED_HEADER_BYTES,
                                             unpacked, load_remaining);
@@ -400,10 +397,8 @@ uint8_t *dungeon_save(uint32_t *out_size)
     uint32_t total = 2;
     for (int i = 0; i < DUNGEON_PART_COUNT; i++)
         total += bytes[i];
-    uint8_t *out = malloc(total);
+    uint8_t *out = os_alloc(total);
     uint8_t *p = out;
-    if (!out)
-        return NULL;
     uint16_t sum = 0;
     for (int i = 0; i < DUNGEON_PART_COUNT; i++) {
         if (bytes[i])

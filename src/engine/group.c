@@ -2,6 +2,7 @@
 #include "group.h"
 #include "adventure.h"
 #include "ids.h"
+#include "os.h"
 #include "tables.h"
 #include "arith.h"
 #include "champion.h"
@@ -226,9 +227,7 @@ const ActiveGroup *group_get_active(uint16_t group)
 void group_allocate_active(uint16_t count)
 {
     free(g_active_groups);
-    g_active_groups = calloc(count, sizeof *g_active_groups);
-    if (!g_active_groups)
-        game_fatal(SYSTEM_ERROR_MEMORY);
+    g_active_groups = os_alloc(count * sizeof *g_active_groups);
     for (uint16_t i = 0; i < count; i++)
         g_active_groups[i].group_index = -1;
 }

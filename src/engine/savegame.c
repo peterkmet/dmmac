@@ -246,14 +246,13 @@ static uint8_t *encode_game(uint32_t *size)
     uint16_t group_bytes = g_max_active_group_count * SAVE_ACTIVE_GROUP_BYTES;
     uint16_t event_bytes = g_timeline.capacity * SAVE_EVENT_BYTES;
     uint16_t timeline_bytes = g_timeline.capacity * TIMELINE_ENTRY_BYTES;
-    uint8_t *groups = malloc(group_bytes);
-    uint8_t *events = malloc(event_bytes);
-    uint8_t *timeline = malloc(timeline_bytes);
     uint32_t dungeon_size = 0;
     uint8_t *dungeon = dungeon_save(&dungeon_size);
-    uint8_t *file = NULL;
-    if (!groups || !events || !timeline || !dungeon)
-        goto done;
+    if (!dungeon)
+        return NULL;
+    uint8_t *groups = os_alloc(group_bytes);
+    uint8_t *events = os_alloc(event_bytes);
+    uint8_t *timeline = os_alloc(timeline_bytes);
 
     timeline_reset();
     pack_globals(globals);
@@ -277,8 +276,7 @@ static uint8_t *encode_game(uint32_t *size)
         .dungeon = dungeon,
         .dungeon_size = dungeon_size,
     };
-    file = savefile_encode(&s, size);
-done:
+    uint8_t *file = savefile_encode(&s, size);
     free(groups);
     free(events);
     free(timeline);
@@ -292,21 +290,17 @@ static void make_file_path(char *path, const char *dir, const char *name)
     snprintf(path, PATH_SIZE, "%s/%s", dir, name);
 }
 
-/* Adds a block and its length after the data. Returns the new size, or 0 when there is no memory. */
+/* Adds a block and its length after the data. Returns the new size. */
 static uint32_t append_block(uint8_t **data, uint32_t size, const uint8_t *block, size_t length)
 {
-    uint8_t *grown = realloc(*data, size + length + EXTENSION_LENGTH_BYTES);
-    if (!grown)
-        return 0;
-    memcpy(grown + size, block, length);
-    wr32(grown + size + length, (uint32_t)length);
-    *data = grown;
+    *data = os_realloc(*data, size + length + EXTENSION_LENGTH_BYTES);
+    memcpy(*data + size, block, length);
+    wr32(*data + size + length, (uint32_t)length);
     return size + (uint32_t)(length + EXTENSION_LENGTH_BYTES);
 }
 
 /* Outside vanilla, the extension blocks follow the original save data: the cheat block in the advanced mode, then
-   the automap block, each with its length. The original part stays the same. Returns the new size, or 0 when there
-   is no memory. */
+   the automap block, each with its length. The original part stays the same. Returns the new size. */
 static uint32_t append_extension(uint8_t **data, uint32_t size)
 {
     uint8_t *block = NULL;
@@ -319,11 +313,8 @@ static uint32_t append_extension(uint8_t **data, uint32_t size)
         cheats[CHEAT_MAGIC_BYTES] = CHEAT_SAVE_VERSION;
         cheats[CHEAT_MAGIC_BYTES + 1] = game_get_cheats();
         size = append_block(data, size, cheats, sizeof cheats);
-        if (!size)
-            return 0;
     }
-    if (!explored_save(&block, &length))
-        return 0;
+    explored_save(&block, &length);
     size = append_block(data, size, block, length);
     free(block);
     return size;
@@ -487,7 +478,7 @@ bool savegame_save_as(const char *dir, const char *name, const char *backup_name
     if (!data)
         return false;
     size = append_extension(&data, size);
-    bool ok = size && write_save_file(dir, name, backup_name, data, size);
+    bool ok = write_save_file(dir, name, backup_name, data, size);
     free(data);
     if (!ok)
         return false;

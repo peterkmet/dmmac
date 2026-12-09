@@ -61,7 +61,7 @@ def test_side_squares_behind_walls_stay_unseen(game):
 
 def save(lib):
     buf, size = ctypes.POINTER(ctypes.c_uint8)(), ctypes.c_size_t()
-    assert lib.explored_save(ctypes.byref(buf), ctypes.byref(size)) is True
+    lib.explored_save(ctypes.byref(buf), ctypes.byref(size))
     data = ctypes.string_at(buf, size.value)
     ctypes.CDLL(None).free(buf)
     return data

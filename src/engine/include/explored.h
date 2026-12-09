@@ -31,8 +31,8 @@ bool explored_is_side_visible(Position place, int16_t direction, int16_t depth, 
 void explored_mark_visible(Position place, int16_t direction);
 
 /* Save block: a malloc'd buffer the caller frees. Block: "AMAP", version, map count, then per map its width,
-   height and one byte per square. Returns true on success. */
-bool explored_save(uint8_t **out_data, size_t *out_length);
+   height and one byte per square. */
+void explored_save(uint8_t **out_data, size_t *out_length);
 /* Reads a save block of explored_save. Returns false when the block does not fit the loaded dungeon. */
 bool explored_load(const uint8_t *buf, size_t len);
 
