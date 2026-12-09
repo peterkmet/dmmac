@@ -132,43 +132,68 @@ void timeline_delete_event(uint16_t event_index)
 /* Set becomes clear and clear becomes set. */
 #define OPPOSITE_EFFECT(effect) (EFFECT_CLEAR - (effect))
 
-/* Returns the index of the event that absorbs the new one, or -1. Can change or delete events. */
-static int16_t find_mergeable(TimelineEvent *event)
+/* A square event merges with a square event of its place (a wall event only on its cell); a door animation there
+   goes, and a toggle of the new event becomes the opposite of the animation effect. */
+static int16_t merge_square_event(TimelineEvent *event)
 {
     TimelineEvent *e = g_timeline.events;
     for (int16_t i = 0; i < g_timeline.high_water; i++, e++) {
-        if (IS_SQUARE_EVENT(event->type)) {
-            if (IS_SQUARE_EVENT(e->type)) {
-                if (SAME_PLACE(e, event) && (e->type != EVENT_WALL || event_cell(e) == event_cell(event))) {
-                    event_set_effect(e, event->c);
-                    return i;
-                }
-            } else if (e->type == EVENT_DOOR_ANIMATION && SAME_PLACE(e, event)) {
-                if (event_effect(event) == EFFECT_TOGGLE)
-                    event_set_effect(event, OPPOSITE_EFFECT(event_effect(e)));
-                timeline_delete_event(i);
-                return -1;
-            }
-        } else if (event->type == EVENT_DOOR_ANIMATION) {
-            if (SAME_PLACE(e, event)) {
-                if (e->type == EVENT_DOOR) {
-                    if (event_effect(e) == EFFECT_TOGGLE)
-                        event_set_effect(e, OPPOSITE_EFFECT(event_effect(event)));
-                    return i;
-                }
-                if (e->type == EVENT_DOOR_ANIMATION) {
-                    event_set_effect(e, event->c);
-                    return i;
-                }
-            }
-        } else if (event->type == EVENT_DOOR_DESTRUCTION) {
-            if (e->b == event->b && EVENT_MAP(e) == EVENT_MAP(event) &&
-                (e->type == EVENT_DOOR_ANIMATION || e->type == EVENT_DOOR))
-                timeline_delete_event(i);
-        } else {
-            break;
+        if (!SAME_PLACE(e, event))
+            continue;
+        if (IS_SQUARE_EVENT(e->type) && (e->type != EVENT_WALL || event_cell(e) == event_cell(event))) {
+            event_set_effect(e, event->c);
+            return i;
+        }
+        if (e->type == EVENT_DOOR_ANIMATION) {
+            if (event_effect(event) == EFFECT_TOGGLE)
+                event_set_effect(event, OPPOSITE_EFFECT(event_effect(e)));
+            timeline_delete_event(i);
+            return -1;
         }
     }
+    return -1;
+}
+
+/* A door animation merges with a door event of its place (a toggle there becomes the opposite of the animation
+   effect) or with another door animation there. */
+static int16_t merge_door_animation(const TimelineEvent *event)
+{
+    TimelineEvent *e = g_timeline.events;
+    for (int16_t i = 0; i < g_timeline.high_water; i++, e++) {
+        if (!SAME_PLACE(e, event))
+            continue;
+        if (e->type == EVENT_DOOR) {
+            if (event_effect(e) == EFFECT_TOGGLE)
+                event_set_effect(e, OPPOSITE_EFFECT(event_effect(event)));
+            return i;
+        }
+        if (e->type == EVENT_DOOR_ANIMATION) {
+            event_set_effect(e, event->c);
+            return i;
+        }
+    }
+    return -1;
+}
+
+/* A destroyed door deletes the door events and door animations of its square. */
+static void delete_door_events(const TimelineEvent *event)
+{
+    TimelineEvent *e = g_timeline.events;
+    for (int16_t i = 0; i < g_timeline.high_water; i++, e++)
+        if (e->b == event->b && EVENT_MAP(e) == EVENT_MAP(event) &&
+            (e->type == EVENT_DOOR_ANIMATION || e->type == EVENT_DOOR))
+            timeline_delete_event(i);
+}
+
+/* Returns the index of the event that absorbs the new one, or -1. Can change or delete events. */
+static int16_t find_mergeable(TimelineEvent *event)
+{
+    if (IS_SQUARE_EVENT(event->type))
+        return merge_square_event(event);
+    if (event->type == EVENT_DOOR_ANIMATION)
+        return merge_door_animation(event);
+    if (event->type == EVENT_DOOR_DESTRUCTION)
+        delete_door_events(event);
     return -1;
 }
 
