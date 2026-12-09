@@ -18,9 +18,9 @@ bool timeline_allocate(int16_t capacity)
 {
     free(g_timeline.events);
     free(g_timeline.heap);
-    g_timeline.events = calloc(capacity > 0 ? capacity : 0, sizeof *g_timeline.events);
-    g_timeline.heap = calloc(capacity > 0 ? capacity : 0, sizeof *g_timeline.heap);
-    if (capacity <= 0 || !g_timeline.events || !g_timeline.heap)
+    g_timeline.events = capacity > 0 ? calloc(capacity, sizeof *g_timeline.events) : NULL;
+    g_timeline.heap = capacity > 0 ? calloc(capacity, sizeof *g_timeline.heap) : NULL;
+    if (!g_timeline.events || !g_timeline.heap)
         return false;
     for (uint16_t i = 0; i < capacity; i++)
         g_timeline.events[i].map_time = i + 1;

@@ -43,7 +43,9 @@ void draw_fill(Bitmap *dst, const Box *box, uint8_t color)
 void draw_flip(Bitmap *bm, int flip)
 {
     size_t n = (size_t)bm->w * bm->h;
-    uint8_t *copy = malloc(n ? n : 1);
+    if (!n)
+        return;
+    uint8_t *copy = malloc(n);
     if (!copy)
         return;
     memcpy(copy, bm->px, n);
