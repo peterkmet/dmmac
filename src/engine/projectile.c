@@ -483,6 +483,35 @@ static bool impact_without_outcome(ImpactSite site, uint16_t projectile)
     return has_impact_occurred(site, projectile, &outcome);
 }
 
+/* The projectile hits the party or a group on its square, or else loses the energy of one step; true when it ends. */
+static bool ends_on_square(uint16_t projectile, Location at, uint16_t cell, uint16_t step_energy)
+{
+    if (map_is_party_on(at) && impact_without_outcome((ImpactSite){IMPACT_PARTY, at, at, cell}, projectile))
+        return true;
+    if (map_find_thing(at, THING_GROUP) != THING_ENDOFLIST &&
+        impact_without_outcome((ImpactSite){IMPACT_CREATURE, at, at, cell}, projectile))
+        return true;
+    if (rec_projectile_energy(projectile) <= step_energy) {
+        map_unlink_thing_from_list(projectile, 0, at.x, at.y);
+        projectile_delete(projectile, THING_NONE, at.x, at.y);
+        return true;
+    }
+    rec_projectile_set_energy(projectile, rec_projectile_energy(projectile) - step_energy);
+    rec_projectile_set_attack(projectile, rec_projectile_attack(projectile) < step_energy
+                                              ? 0
+                                              : rec_projectile_attack(projectile) - step_energy);
+    return false;
+}
+
+/* A wall, a closed fake wall, and stairs entered from stairs stop a projectile that enters the square. */
+static bool is_solid_square(uint8_t square, Location from)
+{
+    int16_t type = rec_square_type(square);
+    return type == SQUARE_WALL || (type == SQUARE_FAKE_WALL && !(square & (FAKE_WALL_OPEN | FAKE_WALL_IMAGINARY))) ||
+           (type == SQUARE_STAIRS &&
+            rec_square_type(rec_square_byte(g_current_map_index, from.x, from.y)) == SQUARE_STAIRS);
+}
+
 void projectile_process_move_event(TimelineEvent *event)
 {
     TimelineEvent next = *event;
@@ -492,35 +521,18 @@ void projectile_process_move_event(TimelineEvent *event)
     uint16_t step_energy = projectile_event_step_energy(&next);
     uint16_t cell = THING_CELL(projectile);
     Location at = {x, y};
-    if (next.type == EVENT_MOVE_PROJECTILE_IGNORE_IMPACTS) {
+    if (next.type == EVENT_MOVE_PROJECTILE_IGNORE_IMPACTS)
         next.type = EVENT_MOVE_PROJECTILE;
-    } else {
-        if (map_is_party_on(at) && impact_without_outcome((ImpactSite){IMPACT_PARTY, at, at, cell}, projectile))
-            return;
-        if (map_find_thing(at, THING_GROUP) != THING_ENDOFLIST &&
-            impact_without_outcome((ImpactSite){IMPACT_CREATURE, at, at, cell}, projectile))
-            return;
-        if (rec_projectile_energy(projectile) <= step_energy) {
-            map_unlink_thing_from_list(projectile, 0, x, y);
-            projectile_delete(projectile, THING_NONE, x, y);
-            return;
-        }
-        rec_projectile_set_energy(projectile, rec_projectile_energy(projectile) - step_energy);
-        rec_projectile_set_attack(projectile, rec_projectile_attack(projectile) < step_energy
-                                                  ? 0
-                                                  : rec_projectile_attack(projectile) - step_energy);
-    }
+    else if (ends_on_square(projectile, at, cell, step_energy))
+        return;
     uint16_t direction = projectile_event_direction(&next);
     bool leaves_square = cell == direction || cell == direction_right(direction);
     Location to = {x, y};
     if (leaves_square) {
         map_step(direction, 1, 0, &to.x, &to.y);
         uint8_t square = map_get_square(to.x, to.y);
-        int16_t type = rec_square_type(square);
-        int16_t solid =
-            type == SQUARE_WALL || (type == SQUARE_FAKE_WALL && !(square & (FAKE_WALL_OPEN | FAKE_WALL_IMAGINARY))) ||
-            (type == SQUARE_STAIRS && rec_square_type(rec_square_byte(g_current_map_index, x, y)) == SQUARE_STAIRS);
-        if (solid && impact_without_outcome((ImpactSite){type, at, at, cell}, projectile))
+        if (is_solid_square(square, at) &&
+            impact_without_outcome((ImpactSite){rec_square_type(square), at, at, cell}, projectile))
             return;
     }
     uint16_t new_cell = (cell & 1) == (direction & 1) ? direction_left(cell) : direction_right(cell);
@@ -751,6 +763,29 @@ static bool mark_occupied_cells(uint16_t thing, int16_t occupied[CELL_COUNT])
     return health != 0;
 }
 
+/* The projectiles on the square hit the occupants of their cells until none hits; true when all creatures die. */
+static bool kills_all_on_square(int16_t impact_type, Location at, Location source, const int16_t occupied[CELL_COUNT])
+{
+    DamageOutcome outcome = OUTCOME_NO_CREATURE_KILLED;
+    bool hit;
+    do {
+        hit = false;
+        for (uint16_t t = map_get_square_first_thing(at.x, at.y); t != THING_ENDOFLIST; t = rec_thing_next(t)) {
+            int16_t target = occupied[THING_CELL(t)];
+            if (THING_TYPE(t) != THING_PROJECTILE ||
+                g_timeline.events[rec_projectile_event_index(t)].type == EVENT_MOVE_PROJECTILE_IGNORE_IMPACTS ||
+                target < 0 || !has_impact_occurred((ImpactSite){impact_type, at, source, target}, t, &outcome))
+                continue;
+            projectile_delete_event(t);
+            if (outcome == OUTCOME_ALL_CREATURES_KILLED)
+                return true;
+            hit = true;
+            break;
+        }
+    } while (hit);
+    return false;
+}
+
 bool projectile_is_killed_by_impact(int16_t src_x, int16_t src_y, int16_t dst_x, int16_t dst_y, uint16_t thing)
 {
     int16_t occupied[CELL_COUNT] = {-1, -1, -1, -1};
@@ -759,7 +794,6 @@ bool projectile_is_killed_by_impact(int16_t src_x, int16_t src_y, int16_t dst_x,
     if (!mark_occupied_cells(thing, occupied))
         return false;
     bool test_destination = false;
-    DamageOutcome outcome = OUTCOME_NO_CREATURE_KILLED;
     if (dst_x >= 0 && group_get_square_distance(src_x, src_y, dst_x, dst_y) == 1) {
         uint16_t primary = group_get_directions_to((Location){src_x, src_y}, (Location){dst_x, dst_y}).primary;
         uint16_t next = direction_right(primary);
@@ -772,31 +806,9 @@ bool projectile_is_killed_by_impact(int16_t src_x, int16_t src_y, int16_t dst_x,
             occupied[next] = occupied[direction_right(next)];
     }
     Location source = {src_x, src_y};
-    Location at = source;
-    for (;;) {
-        int16_t hit;
-        do {
-            hit = 0;
-            for (uint16_t t = map_get_square_first_thing(at.x, at.y); t != THING_ENDOFLIST; t = rec_thing_next(t)) {
-                int16_t target = occupied[THING_CELL(t)];
-                if (THING_TYPE(t) != THING_PROJECTILE ||
-                    g_timeline.events[rec_projectile_event_index(t)].type == EVENT_MOVE_PROJECTILE_IGNORE_IMPACTS ||
-                    target < 0 || !has_impact_occurred((ImpactSite){impact_type, at, source, target}, t, &outcome))
-                    continue;
-                projectile_delete_event(t);
-                if (outcome == OUTCOME_ALL_CREATURES_KILLED)
-                    return true;
-                hit = 1;
-                break;
-            }
-        } while (hit);
-        if (!test_destination)
-            return false;
-        at = (Location){dst_x, dst_y};
-        for (int16_t i = 0; i < CELL_COUNT; i++)
-            occupied[i] = crossed[i];
-        test_destination = false;
-    }
+    if (kills_all_on_square(impact_type, source, source, occupied))
+        return true;
+    return test_destination && kills_all_on_square(impact_type, (Location){dst_x, dst_y}, source, crossed);
 }
 
 /* The first object (or group) in the launch cell or the cell beside it. */
