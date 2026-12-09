@@ -99,8 +99,8 @@ void party_add_scent_strength(int16_t x, int16_t y, int16_t strength_and_flags)
 {
     if (!g_party.scent_count)
         return;
-    int16_t keep_larger = strength_and_flags & SCENT_KEEP_LARGER;
-    int16_t found = 0;
+    bool keep_larger = strength_and_flags & SCENT_KEEP_LARGER;
+    bool found = false;
     int16_t value = keep_larger ? strength_and_flags & ~SCENT_KEEP_LARGER : strength_and_flags;
     uint16_t scent = party_pack_position(g_current_map_index, x, y);
     for (uint16_t i = 0; i < g_party.scent_count; i++) {
@@ -108,7 +108,7 @@ void party_add_scent_strength(int16_t x, int16_t y, int16_t strength_and_flags)
         if (g_party.scents[i] != scent)
             continue;
         if (!found) {
-            found = 1;
+            found = true;
             value = keep_larger ? max16(g_party.scent_strengths[s], value)
                                 : min16(SCENT_STRENGTH_MAXIMUM, value + g_party.scent_strengths[s]);
         }
