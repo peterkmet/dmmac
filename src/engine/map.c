@@ -141,6 +141,20 @@ static int16_t get_first_thing_index(int16_t x, int16_t y)
     return index;
 }
 
+/* The first thing of a square: the square gets a new entry in the square first thing table. */
+static void add_square_entry(uint16_t thing, int16_t x, int16_t y, uint8_t square)
+{
+    uint16_t count = rec_dungeon_square_things();
+    if (be16(g_square_first_things + (count - 1) * 2) != THING_NONE)
+        game_fatal(FATAL_SQUARE_FIRST_THINGS_FULL);
+    rec_square_set_byte(g_current_map_index, x, y, square | SQUARE_HAS_THINGS);
+    add_to_later_columns(x, 1);
+    uint16_t index = get_first_thing_index(x, y);
+    uint8_t *p = g_square_first_things + index * 2;
+    memmove(p + 2, p, (count - index - 1) * 2);
+    wr16(p, thing);
+}
+
 void map_link_thing_to_list(uint16_t thing, uint16_t list, int16_t x, int16_t y)
 {
     if (thing == THING_ENDOFLIST)
@@ -153,15 +167,7 @@ void map_link_thing_to_list(uint16_t thing, uint16_t list, int16_t x, int16_t y)
     if (x >= 0) {
         uint8_t square = rec_square_byte(g_current_map_index, x, y);
         if (!(square & SQUARE_HAS_THINGS)) {
-            uint16_t count = rec_dungeon_square_things();
-            if (be16(g_square_first_things + (count - 1) * 2) != THING_NONE)
-                game_fatal(FATAL_SQUARE_FIRST_THINGS_FULL);
-            rec_square_set_byte(g_current_map_index, x, y, square | SQUARE_HAS_THINGS);
-            add_to_later_columns(x, 1);
-            uint16_t index = get_first_thing_index(x, y);
-            uint8_t *p = g_square_first_things + index * 2;
-            memmove(p + 2, p, (count - index - 1) * 2);
-            wr16(p, thing);
+            add_square_entry(thing, x, y, square);
             return;
         }
         list = map_get_square_first_thing(x, y);
@@ -169,6 +175,16 @@ void map_link_thing_to_list(uint16_t thing, uint16_t list, int16_t x, int16_t y)
     for (uint16_t next = rec_thing_next(list); next != THING_ENDOFLIST; next = rec_thing_next(list))
         list = next;
     rec_thing_set_next(list, thing);
+}
+
+/* The last thing left the square: its entry leaves the square first thing table. */
+static void remove_square_entry(int16_t x, int16_t y, uint16_t index)
+{
+    uint16_t last = rec_dungeon_square_things() - 1;
+    rec_square_set_byte(g_current_map_index, x, y, rec_square_byte(g_current_map_index, x, y) & ~SQUARE_HAS_THINGS);
+    memmove(g_square_first_things + index * 2, g_square_first_things + (index + 1) * 2, (last - index) * 2);
+    wr16(g_square_first_things + last * 2, THING_NONE);
+    add_to_later_columns(x, -1);
 }
 
 void map_unlink_thing_from_list(uint16_t thing, uint16_t list, int16_t x, int16_t y)
@@ -179,21 +195,14 @@ void map_unlink_thing_from_list(uint16_t thing, uint16_t list, int16_t x, int16_
     if (x >= 0) {
         uint16_t index = get_first_thing_index(x, y);
         uint8_t *first = g_square_first_things + index * 2;
-        uint16_t after = rec_thing_next(thing);
-        if (after == THING_NONE && thing == THING_STRIP_CELL(be16(first)))
-            report_free_record("unlink of a free record", x, y); /* its next is gone: remove the whole entry */
-        if ((after == THING_ENDOFLIST || after == THING_NONE) && thing == THING_STRIP_CELL(be16(first))) {
-            uint16_t last = rec_dungeon_square_things() - 1;
-            rec_square_set_byte(g_current_map_index, x, y,
-                                rec_square_byte(g_current_map_index, x, y) & ~SQUARE_HAS_THINGS);
-            memmove(first, first + 2, (last - index) * 2);
-            wr16(g_square_first_things + last * 2, THING_NONE);
-            add_to_later_columns(x, -1);
-            rec_thing_set_next(thing, THING_ENDOFLIST);
-            return;
-        }
         if (thing == THING_STRIP_CELL(be16(first))) {
-            wr16(first, rec_thing_next(thing));
+            uint16_t after = rec_thing_next(thing);
+            if (after == THING_NONE)
+                report_free_record("unlink of a free record", x, y); /* its next is gone: remove the whole entry */
+            if (after == THING_ENDOFLIST || after == THING_NONE)
+                remove_square_entry(x, y, index);
+            else
+                wr16(first, after);
             rec_thing_set_next(thing, THING_ENDOFLIST);
             return;
         }
