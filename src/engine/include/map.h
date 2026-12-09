@@ -69,6 +69,7 @@ void map_step(int16_t direction, int16_t forward, int16_t right, int16_t *out_x,
 #define DOOR_STATE_MASK        0x07
 #define DOOR_OPEN              0x00
 #define DOOR_ALMOST_OPEN       0x01
+#define DOOR_ALMOST_CLOSED     0x03
 #define DOOR_CLOSED            0x04
 #define DOOR_DESTROYED         0x05
 #define TELEPORTER_VISIBLE     0x04

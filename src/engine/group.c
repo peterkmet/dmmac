@@ -879,7 +879,7 @@ static bool is_view_party_blocked(int16_t x, int16_t y)
     case SQUARE_DOOR: {
         int16_t state = rec_door_state(square);
         bool see_through = door_is_see_through(map_get_square_first_thing(x, y));
-        return (state == 3 || state == DOOR_CLOSED) && !see_through;
+        return (state == DOOR_ALMOST_CLOSED || state == DOOR_CLOSED) && !see_through;
     }
     case SQUARE_WALL:
         return true;
