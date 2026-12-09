@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #include "json.h"
+#include "os.h"
 #include <inttypes.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -23,10 +24,7 @@ static void put(Json *j, const char *text, size_t n)
         size_t cap = j->cap ? j->cap : JSON_START_SIZE;
         while (cap < j->len + n + 1)
             cap *= 2;
-        char *s = realloc(j->s, cap);
-        if (!s)
-            abort();
-        j->s = s;
+        j->s = os_realloc(j->s, cap);
         j->cap = cap;
     }
     memcpy(j->s + j->len, text, n);
