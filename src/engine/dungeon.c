@@ -292,8 +292,9 @@ static bool validate_records(void)
                 continue;
             if (!valid_link(next))
                 return false;
-            if ((type == THING_GROUP || type == THING_CONTAINER) &&
-                !valid_link(type == THING_GROUP ? rec_group_possessions(thing) : rec_container_first_thing(thing)))
+            if (type == THING_GROUP && !valid_link(rec_group_possessions(thing)))
+                return false;
+            if (type == THING_CONTAINER && !valid_link(rec_container_first_thing(thing)))
                 return false;
             if (type == THING_TELEPORTER && !is_valid_teleporter(thing))
                 return false;
