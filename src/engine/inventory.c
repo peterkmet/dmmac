@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #include "inventory.h"
+#include "bytes.h"
 #include "ids.h"
 #include "tables.h"
 #include "arith.h"
@@ -229,45 +230,44 @@ static ObjectModifier stat_bonus(uint16_t statistic, int16_t bonus)
     return (ObjectModifier){bonus, statistic};
 }
 
+/* Fixed bonuses of single objects in the slot where they work. */
+typedef struct {
+    int16_t slot;
+    int16_t icon;
+    ObjectModifier modifier;
+} SlotBonus;
+static const SlotBonus slot_bonuses[] = {
+    {SLOT_HAND_ACTION, ICON_MACE_OF_ORDER,    {MACE_OF_ORDER_STRENGTH, STAT_STRENGTH}   },
+    {SLOT_HAND_ACTION, ICON_VORPAL_BLADE,     {VORPAL_BLADE_MANA, STAT_MANA}            },
+    {SLOT_HAND_ACTION, ICON_DELTA,            {DELTA_MANA, STAT_MANA}                   },
+    {SLOT_HAND_ACTION, ICON_INQUISITOR,       {INQUISITOR_MANA, STAT_MANA}              },
+    {SLOT_LEGS,        ICON_POWERTOWERS,      {POWERTOWERS_STRENGTH, STAT_STRENGTH}     },
+    {SLOT_HEAD,        ICON_CROWN_OF_NERRA,   {CROWN_OF_NERRA_WISDOM, STAT_WISDOM}      },
+    {SLOT_HEAD,        ICON_DEXHELM,          {DEXHELM_DEXTERITY, STAT_DEXTERITY}       },
+    {SLOT_TORSO,       ICON_FLAMEBAIN,        {FLAMEBAIN_ANTIFIRE, STAT_ANTIFIRE}       },
+    {SLOT_TORSO,       ICON_CLOAK_OF_NIGHT,   {CLOAK_OF_NIGHT_DEXTERITY, STAT_DEXTERITY}},
+    {SLOT_NECK,        ICON_JEWEL_SYMAL,      {JEWEL_SYMAL_ANTIMAGIC, STAT_ANTIMAGIC}   },
+    {SLOT_NECK,        ICON_JEWEL_SYMAL_WORN, {JEWEL_SYMAL_ANTIMAGIC, STAT_ANTIMAGIC}   },
+    {SLOT_NECK,        ICON_CLOAK_OF_NIGHT,   {CLOAK_OF_NIGHT_DEXTERITY, STAT_DEXTERITY}},
+    {SLOT_NECK,        ICON_MOONSTONE,        {MOONSTONE_MANA, STAT_MANA}               },
+};
+
 /* The statistic (or STAT_MANA) and the bonus of an object in a slot. The bonus is 0 for no bonus. */
 static ObjectModifier get_object_modifier(int16_t slot, int16_t icon, uint16_t thing)
 {
     uint16_t type = THING_TYPE(thing);
-    ObjectModifier none = {0, STAT_LUCK};
     if ((type == THING_WEAPON || type == THING_ARMOUR) && slot <= CURSED_SLOT_LAST && rec_object_is_cursed(thing))
         return stat_bonus(STAT_LUCK, CURSED_LUCK);
     if (icon == ICON_RABBITS_FOOT && slot < SLOT_COUNT)
         return stat_bonus(STAT_LUCK, RABBITS_FOOT_LUCK);
-    switch (slot) {
-    case SLOT_HAND_ACTION:
-        if (icon == ICON_MACE_OF_ORDER)
-            return stat_bonus(STAT_STRENGTH, MACE_OF_ORDER_STRENGTH);
-        if (icon >= ICON_STAFF_OF_CLAWS && icon <= ICON_STAFF_OF_CLAWS_LAST)
-            return stat_bonus(STAT_MANA, STAFF_OF_CLAWS_MANA);
-        if (icon >= ICON_STAFF && icon <= ICON_SCEPTRE_OF_LYF)
-            return stat_bonus(STAT_MANA, staff_mana[icon - ICON_STAFF]);
-        return stat_bonus(STAT_MANA, icon == ICON_VORPAL_BLADE ? VORPAL_BLADE_MANA
-                                     : icon == ICON_DELTA      ? DELTA_MANA
-                                     : icon == ICON_INQUISITOR ? INQUISITOR_MANA
-                                                               : 0);
-    case SLOT_LEGS:
-        return icon == ICON_POWERTOWERS ? stat_bonus(STAT_STRENGTH, POWERTOWERS_STRENGTH) : none;
-    case SLOT_HEAD:
-        if (icon == ICON_CROWN_OF_NERRA)
-            return stat_bonus(STAT_WISDOM, CROWN_OF_NERRA_WISDOM);
-        return icon == ICON_DEXHELM ? stat_bonus(STAT_DEXTERITY, DEXHELM_DEXTERITY) : none;
-    case SLOT_TORSO:
-        if (icon == ICON_FLAMEBAIN)
-            return stat_bonus(STAT_ANTIFIRE, FLAMEBAIN_ANTIFIRE);
-        return icon == ICON_CLOAK_OF_NIGHT ? stat_bonus(STAT_DEXTERITY, CLOAK_OF_NIGHT_DEXTERITY) : none;
-    case SLOT_NECK:
-        if (icon == ICON_JEWEL_SYMAL || icon == ICON_JEWEL_SYMAL_WORN)
-            return stat_bonus(STAT_ANTIMAGIC, JEWEL_SYMAL_ANTIMAGIC);
-        if (icon == ICON_CLOAK_OF_NIGHT)
-            return stat_bonus(STAT_DEXTERITY, CLOAK_OF_NIGHT_DEXTERITY);
-        return icon == ICON_MOONSTONE ? stat_bonus(STAT_MANA, MOONSTONE_MANA) : none;
-    }
-    return none;
+    if (slot == SLOT_HAND_ACTION && icon >= ICON_STAFF_OF_CLAWS && icon <= ICON_STAFF_OF_CLAWS_LAST)
+        return stat_bonus(STAT_MANA, STAFF_OF_CLAWS_MANA);
+    if (slot == SLOT_HAND_ACTION && icon >= ICON_STAFF && icon <= ICON_SCEPTRE_OF_LYF)
+        return stat_bonus(STAT_MANA, staff_mana[icon - ICON_STAFF]);
+    for (int i = 0; i < ARRAY_COUNT(slot_bonuses); i++)
+        if (slot_bonuses[i].slot == slot && slot_bonuses[i].icon == icon)
+            return slot_bonuses[i].modifier;
+    return stat_bonus(STAT_LUCK, 0);
 }
 
 /* Statistic, luck, and mana changes of worn objects; sign is 1 to add, -1 to remove. */
