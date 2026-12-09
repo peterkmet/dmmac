@@ -302,6 +302,17 @@ static bool validate_records(void)
     return true;
 }
 
+/* Stairs lead to the map above or below them, and an open real pit to the map below it. */
+static bool has_valid_exit(int16_t m, int16_t x, int16_t y, uint8_t square)
+{
+    int16_t type = rec_square_type(square);
+    if (type == SQUARE_STAIRS)
+        return map_find_level_map(m, square & STAIRS_UP ? LEVEL_UP : LEVEL_DOWN, x, y) >= 0;
+    if (type == SQUARE_PIT && (square & PIT_OPEN) && !(square & PIT_IMAGINARY))
+        return map_find_level_map(m, LEVEL_DOWN, x, y) >= 0;
+    return true;
+}
+
 /* Checks the square thing lists, and that stairs and open pits lead to a map. */
 static bool validate_squares(void)
 {
@@ -310,17 +321,12 @@ static bool validate_squares(void)
             uint16_t index = column_first_thing(m, x);
             for (int16_t y = 0; y < dungeon_map_height(m); y++) {
                 uint8_t square = rec_square_byte(m, x, y);
-                int16_t type = rec_square_type(square);
                 if (square & SQUARE_HAS_THINGS) {
                     if (index >= rec_dungeon_square_things() || !valid_link(be16(g_square_first_things + index * 2)))
                         return false;
                     index++;
                 }
-                bool down = type == SQUARE_PIT && (square & PIT_OPEN) && !(square & PIT_IMAGINARY);
-                if (type == SQUARE_STAIRS &&
-                    map_find_level_map(m, square & STAIRS_UP ? LEVEL_UP : LEVEL_DOWN, x, y) < 0)
-                    return false;
-                if (down && map_find_level_map(m, LEVEL_DOWN, x, y) < 0)
+                if (!has_valid_exit(m, x, y, square))
                     return false;
             }
         }
@@ -520,10 +526,23 @@ static const char *escape_string(uint16_t escape, uint16_t code, int16_t mode)
     return mode == MODE_INSCRIPTION ? tables_get_inscription_escape(code) : tables_get_message_escape(code);
 }
 
+/* The character of a letter, space, period or separator code; an inscription keeps the code for the wall text font. */
+static char code_char(uint16_t code, int16_t mode)
+{
+    if (code == CODE_SEPARATOR)
+        return mode == MODE_INSCRIPTION ? INSCRIPTION_SEPARATOR : mode == MODE_MESSAGE ? ' ' : '\n';
+    if (mode == MODE_INSCRIPTION)
+        return code;
+    if (code == CODE_SPACE)
+        return ' ';
+    if (code == CODE_PERIOD)
+        return '.';
+    return code + 'A';
+}
+
 /* Decodes the 5-bit codes from word offset w, three per word, until the end code. */
 static void decode_codes(TextOut *o, uint16_t w, int16_t mode)
 {
-    char separator = mode == MODE_INSCRIPTION ? INSCRIPTION_SEPARATOR : mode == MODE_MESSAGE ? ' ' : '\n';
     uint16_t word = 0;
     uint16_t escape = 0;
     if (mode == MODE_MESSAGE)
@@ -541,10 +560,8 @@ static void decode_codes(TextOut *o, uint16_t w, int16_t mode)
         if (escape) {
             put_string(o, escape_string(escape, code, mode));
             escape = 0;
-        } else if (code <= CODE_PERIOD) {
-            put(o, mode == MODE_INSCRIPTION ? code : code == CODE_SPACE ? ' ' : code == CODE_PERIOD ? '.' : code + 'A');
-        } else if (code == CODE_SEPARATOR) {
-            put(o, separator);
+        } else if (code <= CODE_SEPARATOR) {
+            put(o, code_char(code, mode));
         } else if (code == CODE_END) {
             break;
         } else {
