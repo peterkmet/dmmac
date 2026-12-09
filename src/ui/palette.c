@@ -21,7 +21,9 @@ void palette_fade_to(const uint16_t *colors)
     memcpy(start, g_screen.palette, sizeof start);
     for (int16_t step = 0; vdeo_is_loaded() && step < VDEO_FADE_STEP_COUNT; step++) {
         for (int16_t i = 0; i < 2 * PALETTE_COLORS; i++) {
-            uint16_t work = g_screen.palette[i], from = start[i], to = colors[i & COLOR_INDEX_MASK];
+            uint16_t work = g_screen.palette[i];
+            uint16_t from = start[i];
+            uint16_t to = colors[i & COLOR_INDEX_MASK];
             g_screen.palette[i] = video_amiga_color(
                 (uint16_t)step_channel(step, video_amiga_red(work), video_amiga_red(from), video_amiga_red(to)),
                 (uint16_t)step_channel(step, video_amiga_green(work), video_amiga_green(from), video_amiga_green(to)),
@@ -30,8 +32,8 @@ void palette_fade_to(const uint16_t *colors)
         if (!frame_wait())
             break;
     }
-    for (int16_t i = 0; i < 2 * PALETTE_COLORS;
-         i++) /* the target, also without VDEO.FTL or when the frames end early */
+    /* the target, also without VDEO.FTL or when the frames end early */
+    for (int16_t i = 0; i < 2 * PALETTE_COLORS; i++)
         g_screen.palette[i] = colors[i & COLOR_INDEX_MASK];
 }
 
