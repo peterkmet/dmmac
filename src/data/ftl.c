@@ -109,6 +109,8 @@ static uint8_t *unpack(const uint8_t *p, size_t len, uint32_t *out_len)
     if (len < RSHARP_STREAM || be16(p) != RSHARP_MAGIC)
         return NULL;
     uint32_t words = be32(p + RSHARP_WORD_COUNT);
+    if (words > len - RSHARP_STREAM) /* each word takes at least two nibbles of the stream */
+        return NULL;
     Nibbles b = {p + RSHARP_STREAM, (len - RSHARP_STREAM) * 2, 0};
     uint8_t *out = os_alloc((size_t)words * 2 + 1);
     for (uint32_t i = 0; i < words; i++) {

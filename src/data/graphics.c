@@ -35,6 +35,10 @@
 #define GFX_ITEM_ENTRY_BYTES  8
 #define GFX_HEADER_ITEM_COUNT 2
 
+/* The largest image of DM and CSB is the screen; a larger size is not an image (a sound item, bad data). */
+#define GRAPHIC_MAX_WIDTH  320
+#define GRAPHIC_MAX_HEIGHT 200
+
 typedef struct {
     char *data;
     const char **s;
@@ -222,7 +226,7 @@ bool gfx_expand(const uint8_t *p, size_t len, Bitmap *bm)
     const uint8_t *end = p + len;
     uint16_t w, h;
     p = get_graphic_size(p, end, &w, &h);
-    if (!p)
+    if (!p || w > GRAPHIC_MAX_WIDTH || h > GRAPHIC_MAX_HEIGHT)
         return false;
     size_t n = (size_t)w * h;
     uint8_t *px = os_alloc(n);
