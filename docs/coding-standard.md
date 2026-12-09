@@ -265,8 +265,8 @@ this document names.
 ## Format
 
 `.clang-format` in the repository root is the format; `make format` runs `clang-format -i` over `src/`
-before each commit. The check runs `clang-format --dry-run --Werror` with the `clang-format` of the `dev`
-dependency group (version 23). [format]
+before each commit. The check runs `clang-format --dry-run --Werror` with the `clang-format` of Homebrew
+`llvm` (version 23). [format]
 
 ## Checks before a commit
 

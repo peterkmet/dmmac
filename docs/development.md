@@ -25,7 +25,7 @@ Run the game with `build/dm`. The options are in [Player manual](manual.md).
 
 ## Tests
 
-The tests need `clang` and SDL3 (Homebrew). `uv sync` installs `clang-format` 23 (pinned in `pyproject.toml`); other versions format differently.
+The tests need `clang`, SDL3 and `llvm` 23 (Homebrew). `make format` and the format check run the `clang-format` of `llvm`; other versions format differently.
 
 ```sh
 make test

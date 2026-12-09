@@ -7,9 +7,7 @@ violations that the allowlist accepts too.
 
 import os
 import re
-import shutil
 import subprocess
-import sys
 from collections import defaultdict, namedtuple
 from pathlib import Path
 
@@ -591,14 +589,15 @@ CLANG_FORMAT_MAJOR = 23
 
 
 def clang_format():
-    """The clang-format of the virtual environment (dev group), else the one on the PATH."""
-    exe = Path(sys.executable).with_name("clang-format")
-    return str(exe) if exe.exists() else shutil.which("clang-format")
+    """The clang-format of Homebrew llvm, the one `make format` runs."""
+    prefix = subprocess.run(["brew", "--prefix", "llvm"], capture_output=True, text=True).stdout.strip()
+    exe = Path(prefix) / "bin" / "clang-format"
+    return str(exe) if prefix and exe.exists() else None
 
 
 def test_sources_are_formatted():
     exe = clang_format()
-    assert exe, "clang-format is missing: uv sync"
+    assert exe, "clang-format is missing: brew install llvm"
     version = subprocess.run([exe, "--version"], capture_output=True, text=True).stdout
     assert re.search(rf"version {CLANG_FORMAT_MAJOR}\.", version), f"clang-format {CLANG_FORMAT_MAJOR} needed: {version.strip()}"
     result = subprocess.run([exe, "--dry-run", "--Werror", *map(str, sources())], capture_output=True, text=True)

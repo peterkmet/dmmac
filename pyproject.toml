@@ -25,7 +25,6 @@ packages = ["tools/dmtools"]
 
 [dependency-groups]
 dev = [
-    "clang-format>=23.1,<24",
     "dmcsb>=0.2.1",
     "mcp>=2.3.0",
     "pytest>=8",

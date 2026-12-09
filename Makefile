@@ -22,6 +22,8 @@ CFLAGS += $(CFLAGS_EXTRA)
 
 # SDL3 from Homebrew. Recursively expanded: only the targets that compile or link SDL code run brew.
 SDL_PREFIX ?= $(shell brew --prefix sdl3)
+# clang-format and clang-tidy from Homebrew llvm (keg-only, not on the PATH).
+LLVM_BIN   ?= $(shell brew --prefix llvm)/bin
 
 B   = build
 OBJ = $(B)/obj
@@ -98,7 +100,7 @@ test:
 	uv run pytest -q -n auto
 
 format:
-	uv run clang-format -i $(C_FILES)
+	$(LLVM_BIN)/clang-format -i $(C_FILES)
 
 check:
 	uv run ruff check tests tools/dmtools
