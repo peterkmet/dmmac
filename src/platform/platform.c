@@ -186,11 +186,18 @@ void plat_present(void)
     render_frame();
 }
 
+/* The screen pixel of a point in output pixels of the letterboxed window. */
+static void to_screen_point(float out_x, float out_y, int *screen_x, int *screen_y)
+{
+    int output_width, output_height;
+    SDL_GetCurrentRenderOutputSize(plat.renderer, &output_width, &output_height);
+    OutputLayout layout = output_layout(output_width, output_height);
+    output_map_mouse(&layout, (int)out_x, (int)out_y, screen_x, screen_y);
+}
+
 bool plat_poll(PlatEvent *event)
 {
     SDL_Event sdl_event;
-    int output_width, output_height;
-    OutputLayout layout;
     while (SDL_PollEvent(&sdl_event)) {
         *event = (PlatEvent){0};
         switch (sdl_event.type) {
@@ -208,18 +215,14 @@ bool plat_poll(PlatEvent *event)
             return true;
         case SDL_EVENT_MOUSE_MOTION:
             SDL_ConvertEventToRenderCoordinates(plat.renderer, &sdl_event); /* window points -> output pixels */
-            SDL_GetCurrentRenderOutputSize(plat.renderer, &output_width, &output_height);
-            layout = output_layout(output_width, output_height);
-            output_map_mouse(&layout, (int)sdl_event.motion.x, (int)sdl_event.motion.y, &plat.mouse_x, &plat.mouse_y);
+            to_screen_point(sdl_event.motion.x, sdl_event.motion.y, &plat.mouse_x, &plat.mouse_y);
             break;
         case SDL_EVENT_MOUSE_BUTTON_DOWN:
         case SDL_EVENT_MOUSE_BUTTON_UP:
             SDL_ConvertEventToRenderCoordinates(plat.renderer, &sdl_event);
-            SDL_GetCurrentRenderOutputSize(plat.renderer, &output_width, &output_height);
-            layout = output_layout(output_width, output_height);
             event->type = sdl_event.type == SDL_EVENT_MOUSE_BUTTON_DOWN ? PLAT_MOUSE : PLAT_MOUSE_UP;
             event->button = sdl_event.button.button;
-            output_map_mouse(&layout, (int)sdl_event.button.x, (int)sdl_event.button.y, &event->x, &event->y);
+            to_screen_point(sdl_event.button.x, sdl_event.button.y, &event->x, &event->y);
             plat.mouse_x = event->x;
             plat.mouse_y = event->y;
             return true;
