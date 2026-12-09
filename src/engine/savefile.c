@@ -83,17 +83,26 @@ static uint16_t payload_sum(const uint8_t *h)
     return sum;
 }
 
-/* Chain over the 32 random word groups; with set_last, picks the last w3 so the chain gives sum */
-static uint16_t compute_header_chain(uint8_t *h, bool set_last, uint16_t sum)
+/* The first three words of a random word group mixed with the chain value before the group. */
+static uint16_t mix_group(const uint8_t *group, uint16_t acc)
+{
+    return (uint16_t)((be16(group + 2) ^ (uint16_t)(be16(group) + acc)) - be16(group + 4)); /* 16-bit wraps */
+}
+
+/* Chain over the first group_count random word groups. */
+static uint16_t compute_header_chain(const uint8_t *h, int group_count)
 {
     uint16_t acc = 0;
-    for (int g = 0; g < SAVE_HEADER_GROUP_COUNT; g++, h += SAVE_HEADER_GROUP_BYTES) {
-        uint16_t x = (uint16_t)((be16(h + 2) ^ (uint16_t)(be16(h) + acc)) - be16(h + 4)); /* 16-bit wraps */
-        if (set_last && g == SAVE_HEADER_GROUP_COUNT - 1)
-            wr16(h + 6, sum ^ x);
-        acc = be16(h + 6) ^ x;
-    }
+    for (int g = 0; g < group_count; g++, h += SAVE_HEADER_GROUP_BYTES)
+        acc = be16(h + 6) ^ mix_group(h, acc);
     return acc;
+}
+
+/* Picks the last word of the last group so that the chain over the 32 groups gives sum. */
+static void seal_header_chain(uint8_t *h, uint16_t sum)
+{
+    uint8_t *last = h + (SAVE_HEADER_GROUP_COUNT - 1) * SAVE_HEADER_GROUP_BYTES;
+    wr16(last + 6, sum ^ mix_group(last, compute_header_chain(h, SAVE_HEADER_GROUP_COUNT - 1)));
 }
 
 bool savefile_decode(const uint8_t *file, uint32_t size, SaveFile *save)
@@ -109,7 +118,7 @@ bool savefile_decode(const uint8_t *file, uint32_t size, SaveFile *save)
     uint8_t *d = save->header;
     memcpy(d, file, size);
     savefile_xor_block(d + SAVE_HEADER_PAYLOAD, be16(d + payload_key()), SAVE_PAYLOAD_WORDS);
-    if (compute_header_chain(d, false, 0) != payload_sum(d) ||
+    if (compute_header_chain(d, SAVE_HEADER_GROUP_COUNT) != payload_sum(d) ||
         d[get_header_field_offset(SAVE_HEADER_PLATFORM)] == PLATFORM_REFUSED ||
         be16(d + get_header_field_offset(SAVE_HEADER_FORMAT)) != SAVE_FORMAT)
         goto fail;
@@ -161,7 +170,7 @@ uint8_t *savefile_encode(const SaveFile *save, uint32_t *out_size)
         wr16(out + get_header_field_offset(SAVE_HEADER_CHECKSUMS) + 2 * i, sum);
         pos += n;
     }
-    compute_header_chain(out, true, payload_sum(out));
+    seal_header_chain(out, payload_sum(out));
     savefile_xor_block(out + SAVE_HEADER_PAYLOAD, be16(out + payload_key()), SAVE_PAYLOAD_WORDS);
     memcpy(out + pos, save->portraits, SAVE_PORTRAITS_BYTES);
     if (save->dungeon_size)
