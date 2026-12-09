@@ -16,7 +16,8 @@ uint32_t g_random_seed;
 void random_init(void)
 {
     struct timespec ts;
-    timespec_get(&ts, TIME_UTC);
+    if (!timespec_get(&ts, TIME_UTC))
+        ts.tv_nsec = 0;
     g_random_seed = ts.tv_nsec / NANOSECONDS_PER_MICROSECOND;
 }
 
