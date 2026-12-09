@@ -575,16 +575,16 @@ static void click_in_dungeon_view(int16_t x, int16_t y)
         click_empty_handed(x, y, fx, fy, imaginary_wall);
         return;
     }
-    if ((view->square_ahead_element != VIEW_ELEMENT_WALL || imaginary_wall) && is_hand_object_thrown(x, y))
+    bool open_ahead = view->square_ahead_element != VIEW_ELEMENT_WALL || imaginary_wall;
+    if (open_ahead && is_hand_object_thrown(x, y))
         return;
-    int16_t cells =
-        view->square_ahead_element != VIEW_ELEMENT_WALL || imaginary_wall ? CELL_COUNT : VIEW_CELL_FRONT_FIRST;
+    int16_t cells = open_ahead ? CELL_COUNT : VIEW_CELL_FRONT_FIRST;
     for (int16_t i = 0; i < cells; i++)
         if (ui_is_point_in_zone(ZONE_DROP_CELL_FIRST + i, x, y)) {
             drop_object(i);
             return;
         }
-    if (cells == CELL_COUNT || !is_in_box(wall_box, x, y))
+    if (open_ahead || !is_in_box(wall_box, x, y))
         return;
     if (view->facing_alcove) {
         drop_object(VIEW_CLICK_BOX_ALCOVE);
@@ -614,6 +614,14 @@ static void delete_champion_symbol(void)
     menus_draw_champion_symbols(g_magic_caster_champion_index);
 }
 
+/* A clicked box of the spell area inverts for a few frames. */
+static void flash_zone(int16_t zone, int16_t frames)
+{
+    highlight_zone(zone);
+    frame_wait_count(frames);
+    command_highlight_disable(); /* before the redraw, as the original: a redraw in the highlight inverts */
+}
+
 /* Click in the spell area: a caster tab, a rune, delete, or cast. */
 static void click_in_spell_area(int16_t x, int16_t y)
 {
@@ -628,19 +636,13 @@ static void click_in_spell_area(int16_t x, int16_t y)
     } else if (command == COMMAND_CAST_SPELL) {
         if (!g_champions[g_magic_caster_champion_index].symbols[0])
             return;
-        highlight_zone(ZONE_SPELL_CAST_BOX);
-        frame_wait_count(CAST_FLASH_FRAMES);
-        command_highlight_disable(); /* before the redraw, as the original: a redraw in the highlight inverts */
+        flash_zone(ZONE_SPELL_CAST_BOX, CAST_FLASH_FRAMES);
         g_stop_waiting_for_input = magic_click_cast_spell();
     } else if (command >= COMMAND_SPELL_SYMBOL_FIRST && command < COMMAND_SPELL_SYMBOL_FIRST + SYMBOL_COUNT) {
-        highlight_zone(ZONE_SPELL_SYMBOL_BOX_FIRST + command - COMMAND_SPELL_SYMBOL_FIRST);
-        frame_wait_count(RUNE_FLASH_FRAMES);
-        command_highlight_disable();
+        flash_zone(ZONE_SPELL_SYMBOL_BOX_FIRST + command - COMMAND_SPELL_SYMBOL_FIRST, RUNE_FLASH_FRAMES);
         add_champion_symbol(command - COMMAND_SPELL_SYMBOL_FIRST);
     } else if (command == COMMAND_DELETE_SYMBOL) {
-        highlight_zone(ZONE_SPELL_DELETE_BOX);
-        frame_wait_count(RUNE_FLASH_FRAMES);
-        command_highlight_disable();
+        flash_zone(ZONE_SPELL_DELETE_BOX, RUNE_FLASH_FRAMES);
         delete_champion_symbol();
     }
 }
