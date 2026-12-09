@@ -332,26 +332,28 @@ static bool run_entrance(const char *folder)
         quit_to_start();
         return true;
     }
-    if (g_entrance_choice == ENTRANCE_CREDITS) {
+    switch (g_entrance_choice) {
+    case ENTRANCE_CREDITS:
         app.pointer_hidden = true; /* until the entrance is drawn again, as the original */
         entrance_show_credits();
         show_entrance();
-    }
-    if (g_entrance_choice == ENTRANCE_RESUME || g_entrance_choice == ENTRANCE_NEW_GAME)
-        entrance_press_button(g_entrance_choice == ENTRANCE_RESUME);
-    if (g_entrance_choice == ENTRANCE_RESUME) {
+        break;
+    case ENTRANCE_RESUME:
+        entrance_press_button(true);
         if (startend_load_saved_game()) {
             gameloop_start_loaded_game();
             app.screen = SCREEN_GAME;
         } else {
             show_entrance();
         }
-    }
-    if (g_entrance_choice == ENTRANCE_NEW_GAME) {
+        break;
+    case ENTRANCE_NEW_GAME:
+        entrance_press_button(false);
         entrance_open_doors();
         if (!gameloop_start_new_game(folder))
             return fail("cannot load %s/Dungeon.DAT", folder);
         app.screen = SCREEN_GAME;
+        break;
     }
     return true;
 }
@@ -425,12 +427,11 @@ static void set_icon(void)
 static bool apply_mode(void)
 {
     app.turnbased = g_session.mode == GAME_MODE_TURNBASED;
-    if (app.turnbased)
-        app.auto_enter = true;
     /* turn-based: no frames inside the endgame and dialogs, so a dead party ends the turn at once */
     g_frame_hook = app.turnbased ? NULL : run_frame_hook;
     if (!app.turnbased)
         return true;
+    app.auto_enter = true;
     const char *socket = app.options.control_socket;
     if (!socket) {
         const char *home = SDL_getenv("HOME");
@@ -450,15 +451,21 @@ static const char *get_adventure_dir(void)
     return app.options.data_dir ? app.options.data_dir : adventure_get(ADVENTURE_DM)->dir;
 }
 
-/* Loads the game files of g_adventure from data_dir after the check that they are the Amiga files. False with a log line. */
-static bool load_game_files(void)
+/* Loads the game files of g_adventure from its folder after the check that they are the Amiga files, and sets the
+   save folder. False with a log line. */
+static bool load_adventure(void)
 {
+    SDL_Log("adventure %s, mode %s", adventure_get(g_adventure)->name, options_get_mode_name(g_session.mode));
+    app.data_dir = get_adventure_dir();
     const char *bad = adventure_find_bad_file(g_adventure, app.data_dir);
     if (bad)
         return fail("%s/%s is missing or is not the file of %s for the Amiga", app.data_dir, bad,
                     adventure_get(g_adventure)->title);
     if (!gameloop_load_data(app.data_dir))
         return fail("cannot load the game files in %s", app.data_dir);
+    if (app.options.saves_dir)
+        startend_set_save_dir(app.options.saves_dir);
+    app.loaded_adventure = g_adventure;
     return true;
 }
 
@@ -491,21 +498,14 @@ static bool start_csb(void)
         quit_to_start();
         return true;
     }
-    if (app.loaded_adventure != ADVENTURE_CSB) {
-        SDL_Log("adventure csb, mode %s", options_get_mode_name(g_session.mode));
-        app.data_dir = get_adventure_dir();
-        if (!load_game_files())
-            return false;
-        if (app.options.saves_dir)
-            startend_set_save_dir(app.options.saves_dir);
-        app.loaded_adventure = ADVENTURE_CSB;
-    }
+    if (app.loaded_adventure != ADVENTURE_CSB && !load_adventure())
+        return false;
     if (!apply_mode())
         return false;
     app.screen = SCREEN_GAME; /* the dialogs of RESUME read the game input */
-    if (choice == SELECT_CSB_NEW_ADVENTURE && !app.auto_enter)
-        play_csb_intro();
     if (choice == SELECT_CSB_NEW_ADVENTURE) {
+        if (!app.auto_enter)
+            play_csb_intro();
         if (!gameloop_start_new_game(app.data_dir))
             return fail("cannot load %s/Dungeon.DAT", app.data_dir);
     } else if (startend_load_saved_game()) {
@@ -523,13 +523,8 @@ static bool start_csb(void)
    be opened. */
 static bool start_dm(void)
 {
-    SDL_Log("adventure dm, mode %s", options_get_mode_name(g_session.mode));
-    app.data_dir = get_adventure_dir();
-    if (!load_game_files())
+    if (!load_adventure())
         return false;
-    if (app.options.saves_dir)
-        startend_set_save_dir(app.options.saves_dir);
-    app.loaded_adventure = ADVENTURE_DM;
     if (!apply_mode())
         return false;
     app.screen = SCREEN_ENTRANCE;
@@ -540,9 +535,7 @@ static bool start_dm(void)
     if (app.auto_enter)
         command_process_key(KEY_RETURN);
     /* turn-based: the game starts before the first socket request, so an early load cannot keep the entrance */
-    if (app.turnbased && !run_entrance(app.data_dir))
-        return false;
-    return true;
+    return !app.turnbased || run_entrance(app.data_dir);
 }
 
 /* Starts the selected adventure. DM: the entrance. CSB: the choice of the CSB screen. Returns false when
