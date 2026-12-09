@@ -29,6 +29,39 @@
 #define RANGE_BYTES             4
 #define ZONE_RECORD_BYTES       8
 
+/* Where the alignment point lies on one axis of a rectangle. */
+#define EDGE_START  0
+#define EDGE_CENTER 1
+#define EDGE_END    2
+
+/* The edge of the alignment point on each axis. */
+typedef struct {
+    int8_t x, y;
+} AlignmentEdges;
+
+/* A distance in pixels on each axis. */
+typedef struct {
+    int16_t x, y;
+} Offset;
+
+/* The drawn part of an item on one axis: the skipped source pixels, the start and the size on the screen. */
+typedef struct {
+    int16_t source, start, size;
+} Span;
+
+/* The edges of the alignment point of each alignment type. */
+static const AlignmentEdges alignment_edges[] = {
+    [ALIGN_CENTER] = {.x = EDGE_CENTER, .y = EDGE_CENTER},
+    [ALIGN_TOP_LEFT] = {.x = EDGE_START,  .y = EDGE_START },
+    [ALIGN_TOP_RIGHT] = {.x = EDGE_END,    .y = EDGE_START },
+    [ALIGN_BOTTOM_RIGHT] = {.x = EDGE_END,    .y = EDGE_END   },
+    [ALIGN_BOTTOM_LEFT] = {.x = EDGE_START,  .y = EDGE_END   },
+    [ALIGN_TOP_CENTER] = {.x = EDGE_CENTER, .y = EDGE_START },
+    [ALIGN_CENTER_RIGHT] = {.x = EDGE_END,    .y = EDGE_CENTER},
+    [ALIGN_BOTTOM_CENTER] = {.x = EDGE_CENTER, .y = EDGE_END   },
+    [ALIGN_CENTER_LEFT] = {.x = EDGE_START,  .y = EDGE_CENTER},
+};
+
 static const uint8_t *layout_data; /* graphic 696: signature, range count, ranges, zone records */
 static uint16_t layout_size;
 
@@ -80,78 +113,37 @@ static const uint8_t *find(int16_t n)
     return NULL;
 }
 
+/* The distance of an edge from the start of a size pixels long axis. */
+static int16_t get_edge_offset(int8_t edge, int16_t size)
+{
+    if (edge == EDGE_CENTER)
+        return (size + 1) >> 1;
+    return edge == EDGE_END ? size - 1 : 0;
+}
+
+/* The alignment point of a width x height rectangle, from its top left corner. */
+static Offset get_alignment_offset(int16_t alignment, int16_t width, int16_t height)
+{
+    if (alignment < ALIGN_CENTER || alignment > ALIGN_CENTER_LEFT)
+        return (Offset){0, 0};
+    AlignmentEdges edges = alignment_edges[alignment];
+    return (Offset){get_edge_offset(edges.x, width), get_edge_offset(edges.y, height)};
+}
+
 /* Top left corner of a width x height rectangle whose alignment point is at (*x, *y). */
 static void align(int16_t alignment, int16_t width, int16_t height, int16_t *x, int16_t *y)
 {
-    int16_t cx = (width + 1) >> 1;
-    int16_t cy = (height + 1) >> 1;
-    switch (alignment) {
-    case ALIGN_CENTER:
-        *x -= cx;
-        *y -= cy;
-        break;
-    case ALIGN_TOP_RIGHT:
-        *x = *x + 1 - width;
-        break;
-    case ALIGN_BOTTOM_RIGHT:
-        *x = *x + 1 - width;
-        *y = *y + 1 - height;
-        break;
-    case ALIGN_BOTTOM_LEFT:
-        *y = *y + 1 - height;
-        break;
-    case ALIGN_TOP_CENTER:
-        *x -= cx;
-        break;
-    case ALIGN_CENTER_RIGHT:
-        *x = *x + 1 - width;
-        *y -= cy;
-        break;
-    case ALIGN_BOTTOM_CENTER:
-        *x -= cx;
-        *y = *y + 1 - height;
-        break;
-    case ALIGN_CENTER_LEFT:
-        *y -= cy;
-        break;
-    }
+    Offset offset = get_alignment_offset(alignment, width, height);
+    *x -= offset.x;
+    *y -= offset.y;
 }
 
 /* The alignment point of a width x height rectangle with its top left corner at (*x, *y). */
 static void anchor(int16_t alignment, int16_t width, int16_t height, int16_t *x, int16_t *y)
 {
-    int16_t cx = (width + 1) >> 1;
-    int16_t cy = (height + 1) >> 1;
-    switch (alignment) {
-    case ALIGN_CENTER:
-        *x += cx;
-        *y += cy;
-        break;
-    case ALIGN_TOP_RIGHT:
-        *x += width - 1;
-        break;
-    case ALIGN_BOTTOM_RIGHT:
-        *x += width - 1;
-        *y += height - 1;
-        break;
-    case ALIGN_BOTTOM_LEFT:
-        *y += height - 1;
-        break;
-    case ALIGN_TOP_CENTER:
-        *x += cx;
-        break;
-    case ALIGN_CENTER_RIGHT:
-        *x += width - 1;
-        *y += cy;
-        break;
-    case ALIGN_BOTTOM_CENTER:
-        *x += cx;
-        *y += height - 1;
-        break;
-    case ALIGN_CENTER_LEFT:
-        *y += cy;
-        break;
-    }
+    Offset offset = get_alignment_offset(alignment, width, height);
+    *x += offset.x;
+    *y += offset.y;
 }
 
 /* Intersects the clip box with the rectangle (x, y, w, h), as the zone placement does. */
@@ -242,6 +234,15 @@ static bool place_in_parents(const uint8_t *record, int16_t *x, int16_t *y, Box 
     return true;
 }
 
+/* One axis of an item at start, size pixels long, clipped to the clip range from clip_start. */
+static Span clip_span(int16_t start, int16_t size, int16_t clip_start, int16_t clip_size)
+{
+    int16_t skip = clip_start - start;
+    if (skip < 1)
+        return (Span){0, start, size < skip + clip_size ? size : skip + clip_size};
+    return (Span){skip, clip_start, size - skip < clip_size ? size - skip : clip_size};
+}
+
 bool layout_get_zone(int16_t zone, const ZoneItem *sizes, ZoneClip *placed)
 {
     if (zone == -1)
@@ -276,29 +277,14 @@ bool layout_get_zone(int16_t zone, const ZoneItem *sizes, ZoneClip *placed)
         return false;
     int16_t item_width = width ? width : sizes->bitmap_w;
     int16_t item_height = height ? height : sizes->bitmap_h;
-    Box *box = &placed->box;
-    box->x = x;
-    box->y = y;
-    align(type, item_width, item_height, &box->x, &box->y);
-    int16_t dx = clip.x - box->x;
-    int16_t dy = clip.y - box->y;
-    if (dx < 1) {
-        placed->source_x = 0;
-        box->w = item_width < dx + clip.w ? item_width : dx + clip.w;
-    } else {
-        placed->source_x = dx;
-        box->x = clip.x;
-        box->w = item_width - dx < clip.w ? item_width - dx : clip.w;
-    }
-    if (dy < 1) {
-        placed->source_y = 0;
-        box->h = item_height < dy + clip.h ? item_height : dy + clip.h;
-    } else {
-        placed->source_y = dy;
-        box->y = clip.y;
-        box->h = item_height - dy < clip.h ? item_height - dy : clip.h;
-    }
-    return box->w > 0 && box->h > 0;
+    align(type, item_width, item_height, &x, &y);
+    Span across = clip_span(x, item_width, clip.x, clip.w);
+    Span down = clip_span(y, item_height, clip.y, clip.h);
+    *placed = (ZoneClip){
+        {across.start, down.start, across.size, down.size},
+        across.source, down.source
+    };
+    return across.size > 0 && down.size > 0;
 }
 
 bool layout_get_zone_box(int16_t zone, int16_t wp, int16_t hp, Box *box)
