@@ -212,23 +212,19 @@ static void reset_loaded_champions(void)
     menus_draw_spell_area();
 }
 
-/* The start of a loaded game; the "GAME LOADED" dialog shows when confirm is true. */
-static void start_loaded_game(bool confirm)
+/* The start of a loaded game before its screen: interface state and the active groups of the party map. */
+static void restore_loaded_game(void)
 {
     start_game();
     map_reset();
     group_remove_all_active_groups();
     map_set_party_map(g_party_map_index);
     group_add_all_active_groups();
-    if (confirm) {
-        g_game_screen_shown = false;
-        memset(g_screen.px, 0, sizeof g_screen.px);
-        dialog_draw(&(DialogText){
-            {NULL, gfx_get_string(TEXT_GAME_LOADED)},
-            {gfx_get_string(TEXT_OK)}
-        });
-        dialog_get_choice(1);
-    }
+}
+
+/* The loaded game appears with its champions. */
+static void show_loaded_game(void)
+{
     show_game();
     reset_loaded_champions();
     refresh_interface();
@@ -237,11 +233,20 @@ static void start_loaded_game(bool confirm)
 
 void gameloop_start_loaded_game(void)
 {
-    start_loaded_game(true);
+    restore_loaded_game();
+    g_game_screen_shown = false;
+    memset(g_screen.px, 0, sizeof g_screen.px);
+    dialog_draw(&(DialogText){
+        {NULL, gfx_get_string(TEXT_GAME_LOADED)},
+        {gfx_get_string(TEXT_OK)}
+    });
+    dialog_get_choice(1);
+    show_loaded_game();
 }
 void gameloop_continue_loaded_game(void)
 {
-    start_loaded_game(false);
+    restore_loaded_game();
+    show_loaded_game();
 }
 
 /* The fuse action and the endgame sensor ask for a sequence that runs outside the commands and events. */
