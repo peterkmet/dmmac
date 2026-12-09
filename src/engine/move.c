@@ -305,6 +305,28 @@ static void start_walk(Walk *w)
         w->d.direction = projectile_get_flight_direction(w->thing);
 }
 
+/* The walk follows the square chain. Returns true when a fall killed the whole group, or when the group may not
+   enter the map where it lands. */
+static bool is_walk_stopped(Walk *w)
+{
+    return follow_square_chain(w) || (w->mover == MOVER_GROUP && !group_is_allowed_on_map(w->thing, w->d.map));
+}
+
+/* The party, and a group on the party map, meet the projectiles in their cells before they move. */
+static bool meets_projectiles(int16_t mover, int16_t map)
+{
+    return mover == MOVER_PARTY || (mover == MOVER_GROUP && map == g_party_map_index);
+}
+
+/* A walk that ends on its own square changes nothing when the party keeps its direction, or an object or a group
+   keeps its cell. A projectile always moves on. */
+static bool is_walk_unchanged(const Walk *w, uint16_t src_cell)
+{
+    if (w->mover == MOVER_PARTY)
+        return g_party_direction == w->start_direction;
+    return w->d.cell == src_cell && w->mover != MOVER_PROJECTILE;
+}
+
 MoveResult move_get_move_result(const Move *move, MoveDestination *destination)
 {
     int16_t mover = get_mover(move->thing);
@@ -327,12 +349,12 @@ MoveResult move_get_move_result(const Move *move, MoveDestination *destination)
         .result = MOVE_RESULT_DONE,
     };
     bool same_square = false;
-    if (src_x >= 0 && (mover == MOVER_PARTY || (mover == MOVER_GROUP && src_map == g_party_map_index)) &&
+    if (src_x >= 0 && meets_projectiles(mover, src_map) &&
         projectile_is_killed_by_impact(src_x, src_y, dst_x, dst_y, move->thing))
         return MOVE_RESULT_STOPPED;
     if (dst_x >= 0) {
         start_walk(&w);
-        if (follow_square_chain(&w) || (mover == MOVER_GROUP && !group_is_allowed_on_map(w.thing, w.d.map))) {
+        if (is_walk_stopped(&w)) {
             group_remove_after_move(w.thing, w.source, (Position){w.d.map, w.d.x, w.d.y}, &w.drops);
             return MOVE_RESULT_STOPPED;
         }
@@ -344,10 +366,7 @@ MoveResult move_get_move_result(const Move *move, MoveDestination *destination)
             if (mover == MOVER_PARTY && g_party_champion_count)
                 add_party_scent(src_x, src_y, w.d.x, w.d.y, w.d.map);
             map_set_current_map(src_map);
-        } else if (mover == MOVER_PARTY) {
-            if (g_party_direction == w.start_direction)
-                return MOVE_RESULT_DONE;
-        } else if (w.d.cell == src_cell && mover != MOVER_PROJECTILE) {
+        } else if (is_walk_unchanged(&w, src_cell)) {
             return MOVE_RESULT_DONE;
         }
     }
