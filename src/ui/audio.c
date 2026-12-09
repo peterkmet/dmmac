@@ -148,33 +148,44 @@ static void continue_music(void)
     m->next++;
 }
 
+/* The next output sample of a voice, scaled by its volume; 0 when it is silent. A voice that ends falls silent. */
+static inline int next_voice_sample(Voice *v)
+{
+    if (!v->data)
+        return 0;
+    uint64_t i = get_voice_position(v);
+    if (i >= v->length) {
+        v->data = NULL;
+        return 0;
+    }
+    int sample = v->data[i] * v->volume * 2;
+    v->frame++;
+    return sample;
+}
+
+/* A mixed sample as a 16-bit output sample: clamped in the advanced mode, wrapped otherwise. */
+static inline int16_t final_sample(int sum)
+{
+    return g_advanced_features ? (int16_t)(sum > INT16_MAX   ? INT16_MAX
+                                           : sum < INT16_MIN ? INT16_MIN
+                                                             : sum)
+                               : (int16_t)sum;
+}
+
 void audio_mix(int16_t *samples, int frames)
 {
     for (int f = 0; f < frames; f++) {
-        int mix[VOICE_COUNT] = {0}, sum[SOUND_SIDE_COUNT] = {0};
+        int mix[VOICE_COUNT], sum[SOUND_SIDE_COUNT] = {0};
         continue_music();
-        for (int c = 0; c < VOICE_COUNT; c++) {
-            Voice *v = &audio.voices[c];
-            if (!v->data)
-                continue;
-            uint64_t i = get_voice_position(v);
-            if (i >= v->length) {
-                v->data = NULL;
-                continue;
-            }
-            mix[c] = v->data[i] * v->volume * 2;
-            v->frame++;
-        }
+        for (int c = 0; c < VOICE_COUNT; c++)
+            mix[c] = next_voice_sample(&audio.voices[c]);
         for (int p = 0; p < PAIR_COUNT; p++)
             for (int side = 0; side < SOUND_SIDE_COUNT; side++)
                 sum[side] += mix[pair_channels[p][side]];
         for (int side = 0; side < SOUND_SIDE_COUNT; side++)
             sum[side] = sum[side] * g_audio_volume / SETTINGS_VOLUME_FULL;
         for (int side = 0; side < SOUND_SIDE_COUNT; side++)
-            samples[2 * f + side] = g_advanced_features ? (int16_t)(sum[side] > INT16_MAX   ? INT16_MAX
-                                                                    : sum[side] < INT16_MIN ? INT16_MIN
-                                                                                            : sum[side])
-                                                        : (int16_t)sum[side];
+            samples[2 * f + side] = final_sample(sum[side]);
     }
 }
 
