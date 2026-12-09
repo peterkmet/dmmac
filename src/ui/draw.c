@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #include "draw.h"
+#include "os.h"
 #include "video.h"
 #include <stdlib.h>
 #include <string.h>
@@ -45,9 +46,7 @@ void draw_flip(Bitmap *bm, int flip)
     size_t n = (size_t)bm->w * bm->h;
     if (!n)
         return;
-    uint8_t *copy = malloc(n);
-    if (!copy)
-        return;
+    uint8_t *copy = os_alloc(n);
     memcpy(copy, bm->px, n);
     draw_blit(
         &(BlitSource){
@@ -73,9 +72,7 @@ bool draw_shrink(const Bitmap *src, int16_t width, int16_t height, const uint8_t
 {
     if (width < 1 || height < 1 || !src->w || !src->h)
         return false;
-    uint8_t *px = malloc((size_t)width * height);
-    if (!px)
-        return false;
+    uint8_t *px = os_alloc((size_t)width * height);
     uint32_t step_x = (uint16_t)(((uint32_t)src->w << STEP_FRACTION_SHIFT) / width);  /* the step keeps 16 bits */
     uint32_t step_y = (uint16_t)(((uint32_t)src->h << STEP_FRACTION_SHIFT) / height); /* the step keeps 16 bits */
     for (int y = 0; y < height; y++) {
@@ -132,9 +129,7 @@ void draw_masked_fill(Bitmap *dst, const Box *box, const MaskedFill *fill)
     int temp_w = words * PIXELS_PER_WORD;
     int unit_words = (units->w + PIXELS_PER_WORD - 1) / PIXELS_PER_WORD;
     int mask_words = mask ? (mask->w + PIXELS_PER_WORD - 1) / PIXELS_PER_WORD : 0; /* words per row */
-    uint8_t *temp = malloc((size_t)temp_w * box->h);
-    if (!temp)
-        return;
+    uint8_t *temp = os_alloc((size_t)temp_w * box->h);
     int16_t unit = fill->first_unit;
     for (int k = 0; k < words * box->h; k++) {
         for (int p = 0; p < PIXELS_PER_WORD; p++) {

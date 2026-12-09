@@ -2,6 +2,7 @@
 #include "bytes.h"
 #include "graphics.h"
 #include "ids.h"
+#include "os.h"
 #include "tables.h"
 #include "arith.h"
 #include "group.h"
@@ -646,9 +647,8 @@ static void show_explosion_on_party(uint16_t thing, int16_t aspect)
     const Bitmap *units = gfx_get_bitmap(GFX_EXPLOSION_PATTERN_FIRST + (aspect - smoke) * EXPLOSION_PATTERN_STRENGTHS +
                                          (strength != 0) + (strength > 3));
     Bitmap own = {0};
-    if (units && smoke)
-        own.px = malloc((size_t)units->w * units->h);
-    if (own.px) {
+    if (units && smoke) {
+        own.px = os_alloc((size_t)units->w * units->h);
         const uint8_t *changes = tables_get_palette_changes(TABLES_CHANGES_SMOKE);
         own.w = units->w;
         own.h = units->h;

@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #include "graphics.h"
 #include "ids.h"
+#include "os.h"
 #include "tables.h"
 #include "dungeon.h"
 #include "map.h"
@@ -200,9 +201,7 @@ static void show_door(uint16_t door_thing, int16_t state, int16_t door_view)
     const Bitmap *graphic = gfx_get_bitmap(g_view.door_graphics[depth][type]);
     if (!graphic)
         return;
-    Bitmap door_copy = {graphic->w, graphic->h, malloc((size_t)graphic->w * graphic->h)};
-    if (!door_copy.px)
-        return;
+    Bitmap door_copy = {graphic->w, graphic->h, os_alloc((size_t)graphic->w * graphic->h)};
     memcpy(door_copy.px, graphic->px, (size_t)graphic->w * graphic->h);
     show_door_ornament(rec_door_ornament(door_thing), depth, &door_copy);
     if (g_view.door_type_attributes[type] & DOOR_ANIMATED)
@@ -280,9 +279,7 @@ static Bitmap save_wall_hole(Box *box)
     const Bitmap *hole = gfx_get_bitmap(GFX_THIEVES_EYE_HOLE);
     if (!hole)
         return (Bitmap){0};
-    Bitmap behind = {hole->w, hole->h, calloc((size_t)hole->w * hole->h, 1)};
-    if (!behind.px)
-        return behind;
+    Bitmap behind = {hole->w, hole->h, os_alloc((size_t)hole->w * hole->h)};
     Box rect = tables_get_layout_bitmap(view_get_wall_bitmap(LAYOUT_THIEVES_EYE_HOLE_D1C).slot);
     *box = (Box){0, 0, rect.w ? rect.w : hole->w, rect.h ? rect.h : hole->h};
     draw_blit(&(BlitSource){&g_view.viewport, rect.x, rect.y, -1, 0}, &behind, box);
@@ -325,13 +322,11 @@ void view_draw_d0c_door_frame(const SquareView *square)
     WallBitmap id = g_view.wall_set[square->frames[0].ws];
     const Bitmap *frame = gfx_get_bitmap(id.slot >= 0 ? g_view.slot_graphics[id.slot] : id.graphic);
     const Bitmap *hole = gfx_get_bitmap(GFX_THIEVES_EYE_HOLE);
-    Bitmap copy = {0};
-    if (frame && hole)
-        copy = (Bitmap){frame->w, frame->h, malloc((size_t)frame->w * frame->h)};
-    if (!copy.px) { /* no hole graphic or no memory: the plain frame */
+    if (!frame || !hole) { /* no hole graphic: the plain frame */
         view_draw_wall_part(&square->frames[0]);
         return;
     }
+    Bitmap copy = {frame->w, frame->h, os_alloc((size_t)frame->w * frame->h)};
     memcpy(copy.px, frame->px, (size_t)frame->w * frame->h);
     Box rect = tables_get_layout_bitmap(view_get_wall_bitmap(LAYOUT_THIEVES_EYE_HOLE_D0C).slot);
     ZoneClip placed;
