@@ -17,7 +17,6 @@
 #include <string.h>
 
 /* Bars and party icons of the status boxes. */
-#define BAR_VALUE_COUNT   2 /* current and maximum */
 #define SHIELD_KINDS      3 /* fire, spell, party */
 #define BAR_COUNT         3 /* health, stamina, mana */
 #define BAR_ZONE_STEP     4
@@ -28,17 +27,17 @@
     (CHAMPION_ATTR_STATISTICS | CHAMPION_ATTR_WOUNDS | CHAMPION_ATTR_LOAD | CHAMPION_ATTR_PANEL |                      \
      CHAMPION_ATTR_ACTION_HAND)
 
-static uint8_t get_champion_color(int16_t champion_index)
-{
-    return tables_get_champion_color(champion_index);
-}
+/* The current and maximum value of a bar. */
+typedef struct {
+    int16_t current, maximum;
+} BarValue;
 
 /* Draws the health, stamina, and mana bars of the status box: the empty top part dark gray, the
    rest in the champion color. */
 static void show_bar_graphs(int16_t champion_index)
 {
     const Champion *champion = &g_champions[champion_index];
-    const int16_t bar_values[BAR_COUNT][BAR_VALUE_COUNT] = {
+    const BarValue values[BAR_COUNT] = {
         {champion->current_health,  champion->maximum_health },
         {champion->current_stamina, champion->maximum_stamina},
         {champion->current_mana,    champion->maximum_mana   }
@@ -48,10 +47,10 @@ static void show_bar_graphs(int16_t champion_index)
         Box bar, empty;
         if (!ui_zone_box(ZONE_BAR_FIRST + BAR_ZONE_STEP * k + champion_index, &bar))
             continue;
-        if (bar_values[k][0] < bar_values[k][1]) {
+        if (values[k].current < values[k].maximum) {
             empty = bar;
-            if (bar_values[k][0]) {
-                int16_t filled = (int32_t)bar_values[k][0] * empty.h / bar_values[k][1];
+            if (values[k].current) {
+                int16_t filled = (int32_t)values[k].current * empty.h / values[k].maximum;
                 empty.h -= filled > 1 ? filled : 1;
             }
             if (empty.h > 0) {
@@ -60,8 +59,8 @@ static void show_bar_graphs(int16_t champion_index)
                 bar.h -= empty.h;
             }
         }
-        if (bar_values[k][0] && bar.h > 0)
-            draw_fill(&screen, &bar, get_champion_color(champion_index));
+        if (values[k].current && bar.h > 0)
+            draw_fill(&screen, &bar, tables_get_champion_color(champion_index));
     }
 }
 
@@ -131,7 +130,7 @@ static void show_icon(int16_t champion_index)
     if (icon_width * icon_height > (int)sizeof px)
         return;
     int16_t cell = NORMALIZE(champion->cell - g_party_direction);
-    memset(px, invisible ? COLOR_DARK_GRAY : get_champion_color(champion_index), sizeof px);
+    memset(px, invisible ? COLOR_DARK_GRAY : tables_get_champion_color(champion_index), sizeof px);
     if (icons)
         draw_blit(&(BlitSource){icons, NORMALIZE(champion->direction - g_party_direction) * icon_width, 0,
                                 COLOR_DARKEST_GRAY, 0},
