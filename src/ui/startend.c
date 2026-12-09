@@ -254,6 +254,23 @@ static bool save_from_list(const char **message)
     return true;
 }
 
+/* Loads a slot of the load list and starts it at once; a slot that does not load leaves the running game and a
+   message. Returns true when the dialog closes. */
+static bool load_from_list(const char **message)
+{
+    int16_t slot = slotlist_choose(save_dir, true);
+    if (slot < 0)
+        return false;
+    SavegameResult result = load_slot(slot);
+    if (result == SAVEGAME_LOADED) {
+        gameloop_start_loaded_game();
+        return true;
+    }
+    /* the file changed after the list read it; the running game stays */
+    *message = gfx_get_string(result == SAVEGAME_DAMAGED ? TEXT_GAME_DAMAGED : TEXT_CANT_FIND_SAVED_GAME);
+    return false;
+}
+
 /* The save dialog of the advanced mode in DM and CSB: LOAD and SAVE open the slot lists, CONTINUE goes back to the
    game, QUIT goes to the entrance or the CSB screen after the quit question. A loaded slot starts at once. */
 static void save_game_advanced(void)
@@ -268,14 +285,8 @@ static void save_game_advanced(void)
         message = NULL;
         int16_t choice = dialog_get_choice(ADVANCED_CHOICE_COUNT);
         if (choice == ADVANCED_CHOICE_LOAD) {
-            int16_t slot = slotlist_choose(save_dir, true);
-            SavegameResult result = slot >= 0 ? load_slot(slot) : SAVEGAME_MISSING;
-            if (result == SAVEGAME_LOADED) {
-                gameloop_start_loaded_game();
+            if (load_from_list(&message))
                 break;
-            }
-            if (slot >= 0) /* the file changed after the list read it; the running game stays */
-                message = gfx_get_string(result == SAVEGAME_DAMAGED ? TEXT_GAME_DAMAGED : TEXT_CANT_FIND_SAVED_GAME);
             continue;
         }
         if (choice == ADVANCED_CHOICE_SAVE) {
