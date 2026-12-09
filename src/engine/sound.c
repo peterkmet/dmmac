@@ -102,20 +102,20 @@ static void queue_pending(int16_t sound, const uint8_t *v)
             set_pending(slot, sound, v);
             return;
         }
-    if (sound_compare_loudness(v, g_pending_sounds[0].volumes) != LOUDNESS_HIGHER &&
-        sound_compare_loudness(v, g_pending_sounds[1].volumes) != LOUDNESS_HIGHER) {
-        uint8_t priority = tables_get_sound_priority(sound);
-        if (sound_compare_loudness(v, g_pending_sounds[0].volumes) == LOUDNESS_SAME &&
-            tables_get_sound_priority(g_pending_sounds[0].sound) < priority)
-            set_pending(0, sound, v);
-        else if (sound_compare_loudness(v, g_pending_sounds[1].volumes) == LOUDNESS_SAME &&
-                 tables_get_sound_priority(g_pending_sounds[1].sound) < priority)
-            set_pending(1, sound, v);
+    LoudnessResult than_first = sound_compare_loudness(v, g_pending_sounds[0].volumes);
+    LoudnessResult than_second = sound_compare_loudness(v, g_pending_sounds[1].volumes);
+    if (than_first == LOUDNESS_HIGHER || than_second == LOUDNESS_HIGHER) {
+        /* the louder sound replaces the quieter pending sound */
+        bool first_louder =
+            sound_compare_loudness(g_pending_sounds[0].volumes, g_pending_sounds[1].volumes) == LOUDNESS_HIGHER;
+        set_pending(first_louder ? 1 : 0, sound, v);
         return;
     }
-    set_pending(sound_compare_loudness(g_pending_sounds[0].volumes, g_pending_sounds[1].volumes) == LOUDNESS_HIGHER ? 1
-                                                                                                                    : 0,
-                sound, v);
+    uint8_t priority = tables_get_sound_priority(sound);
+    if (than_first == LOUDNESS_SAME && tables_get_sound_priority(g_pending_sounds[0].sound) < priority)
+        set_pending(0, sound, v);
+    else if (than_second == LOUDNESS_SAME && tables_get_sound_priority(g_pending_sounds[1].sound) < priority)
+        set_pending(1, sound, v);
 }
 
 /* Plays a sound of the table at the volumes through the hook of the audio output. */
