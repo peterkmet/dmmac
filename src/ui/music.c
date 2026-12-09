@@ -108,11 +108,12 @@ static void update_super_nes(bool moved)
 {
     if (!moved)
         return;
-    for (int i = 0; i < MUSIC_SUPER_NES_TRIGGERS; i++)
-        if (g_music_super_nes_triggers[i].map == g_party_map_index &&
-            g_music_super_nes_triggers[i].x == g_party_map_x && g_music_super_nes_triggers[i].y == g_party_map_y &&
-            g_music_super_nes_triggers[i].track != g_music_track)
-            play(g_music_super_nes_triggers[i].track);
+    for (int i = 0; i < MUSIC_SUPER_NES_TRIGGERS; i++) {
+        const MusicTrigger *trigger = &g_music_super_nes_triggers[i];
+        if (trigger->map == g_party_map_index && trigger->x == g_party_map_x && trigger->y == g_party_map_y &&
+            trigger->track != g_music_track)
+            play(trigger->track);
+    }
 }
 
 void music_update(void)
