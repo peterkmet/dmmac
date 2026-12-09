@@ -238,6 +238,13 @@ def test_raw_record_access_only_in_accessors():
     line_check("record", RECORD, owners={"record.c", "record.h"})
 
 
+ALLOCATION = re.compile(r"\b(?:malloc|calloc|realloc)\s*\(")
+
+
+def test_allocation_only_in_os():
+    line_check("alloc", ALLOCATION, owners={"os.c"})
+
+
 def test_each_constant_has_one_definition():
     where = defaultdict(set)
     for path in sources():

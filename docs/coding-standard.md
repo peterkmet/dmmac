@@ -244,9 +244,10 @@ this document names.
    and the tests replace it; `os_fatal` never returns. [platform]
 2. A loader returns `false` on a bad file. An image address outside the image is a port bug and calls `os_fatal`.
    [review only]
-3. An allocation failure aborts. [review only]
+3. An allocation failure aborts: `os_alloc` and `os_realloc` of `data/os.h` call `os_fatal`. Only `data/os.c`
+   calls `malloc`, `calloc` or `realloc`. [alloc]
 4. A struct field that points to owned memory says so in its comment; a module that opens or allocates has a
-   close or free; `malloc` and `free` of one buffer stay in one module. [review only]
+   close or free; `os_alloc` and `free` of one buffer stay in one module. [review only]
 5. Do not reproduce undefined register values, overflows or out-of-bounds reads of the original. Use a
    defined value, record it as in rule 9.3, and mask it in the tests. Keep a quirk of the original only when it changes what the player sees. [review only]
 6. Code that differs between Dungeon Master and Chaos Strikes Back tests `g_adventure == ADVENTURE_CSB`, or
@@ -301,6 +302,7 @@ finding. A result that is ignored on purpose gets a `(void)` cast. A false posit
 |---|---|
 | `layer` | an include that breaks the layer order, names a path or names no project header; SDL outside `platform/`; a file outside a layer folder, a public header outside `include/`, a private header in `include/`; a header name in two layers |
 | `platform` | an operating system header or `_WIN32` outside `platform/`; `fprintf(stderr` or `exit(` outside `platform/` and `data/os.c` |
+| `alloc` | `malloc`, `calloc` or `realloc` outside `data/os.c` |
 | `engine-write` | a write of `ui/` to an engine global, except redraw flags and hooks |
 | `module` | a `.c` file without its header, a second public header of one module |
 | `prefix` | a header without a prefix line, a prefix that another header owns or extends, a name outside its prefixes |
