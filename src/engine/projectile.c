@@ -61,7 +61,14 @@
 #define LIGHTNING_ATTACK_FACTOR 16
 /* The projectile attack lowers this reduction of the impact attack. */
 #define IMPACT_ATTACK_REDUCTION 32
-#define FUSE_SIDES              4
+
+/* Sides of a square around Lord Chaos and a fluxcage; Lord Chaos caged on three sides reacts to the danger. */
+#define SIDE_WEST          0
+#define SIDE_EAST          1
+#define SIDE_NORTH         2
+#define SIDE_SOUTH         3
+#define FUSE_SIDES         4
+#define CAGED_SIDES_DANGER 3
 
 /* Results of a projectile hit on a creature cell. */
 typedef enum {
@@ -82,6 +89,14 @@ typedef struct {
 } FlaskExplosion;
 
 bool g_fuse_sequence_requested;
+
+/* The step to the square on each side: west, east, north, south. */
+static const Location side_step[FUSE_SIDES] = {
+    {-1, 0 },
+    {1,  0 },
+    {0,  -1},
+    {0,  1 }
+};
 
 void projectile_reset(void)
 {
@@ -234,12 +249,10 @@ Impact projectile_get_impact_attack(uint16_t projectile, uint16_t thing)
         }
     } else {
         uint16_t base;
-        if (THING_TYPE(thing) == THING_WEAPON) {
+        if (THING_TYPE(thing) == THING_WEAPON)
             base = tables_get_weapon_info(rec_weapon_type(thing))->kinetic_energy;
-            impact.type = ATTACK_BLUNT;
-        } else {
+        else
             base = random_2bits();
-        }
         attack = inventory_get_object_weight(thing) + base;
     }
     uint16_t value = ((kinetic_energy + attack) >> 4) + 1;
@@ -293,6 +306,21 @@ static HitResult hit_creature(uint16_t projectile, uint16_t thing, Location targ
     return HIT_RESULT_HIT;
 }
 
+/* A projectile passes a door grate: a non-material spell always, another spell never, an object that fits through a
+   grate by a chance that grows with the attack, unless it is solid junk. */
+static bool passes_grate(uint16_t projectile, uint16_t thing)
+{
+    if (THING_TYPE(thing) == THING_EXPLOSION)
+        return thing >= EXPLOSION_THING(EXPLOSION_HARM_NON_MATERIAL);
+    if ((random16() & PROJECTILE_DOOR_PASS_RANDOM_MASK) >= rec_projectile_attack(projectile) ||
+        !(tables_get_object_info(inventory_get_object_info_index(thing))->allowed_slots & OBJECT_PASSES_DOOR_GRATE))
+        return false;
+    if (THING_TYPE(thing) != THING_JUNK)
+        return true;
+    int16_t icon = object_get_icon_index(thing);
+    return icon < ICON_JUNK_SOLID_FIRST || icon > ICON_JUNK_SOLID_LAST;
+}
+
 /* A door hit: an open-door spell opens a door with a button. Other projectiles may pass a grate, else they bash
    the door. Returns false when the projectile does not hit. */
 static bool hit_door(uint16_t projectile, uint16_t thing, int16_t x, int16_t y)
@@ -306,22 +334,8 @@ static bool hit_door(uint16_t projectile, uint16_t thing, int16_t x, int16_t y)
     }
     if (state == DOOR_DESTROYED || state <= DOOR_ALMOST_OPEN)
         return false;
-    if (door_attributes(door) & DOOR_PROJECTILES_PASS) {
-        bool passes;
-        if (THING_TYPE(thing) == THING_EXPLOSION) {
-            passes = thing >= EXPLOSION_THING(EXPLOSION_HARM_NON_MATERIAL);
-        } else {
-            passes = (random16() & PROJECTILE_DOOR_PASS_RANDOM_MASK) < rec_projectile_attack(projectile) &&
-                     (tables_get_object_info(inventory_get_object_info_index(thing))->allowed_slots &
-                      OBJECT_PASSES_DOOR_GRATE);
-            if (passes && THING_TYPE(thing) == THING_JUNK) {
-                int16_t icon = object_get_icon_index(thing);
-                passes = icon < ICON_JUNK_SOLID_FIRST || icon > ICON_JUNK_SOLID_LAST;
-            }
-        }
-        if (passes)
-            return false;
-    }
+    if ((door_attributes(door) & DOOR_PROJECTILES_PASS) && passes_grate(projectile, thing))
+        return false;
     uint16_t attack = projectile_get_impact_attack(projectile, thing).attack + 1;
     uint16_t bonus = random16() % attack;
     event_is_door_destroyed((Location){x, y}, attack + bonus, false, 0);
@@ -362,15 +376,15 @@ static void create_impact_explosion(uint16_t thing, uint16_t projectile, FlaskEx
     bool flask_explodes = flask.explosion != 0;
     uint16_t explosion = flask_explodes ? flask.explosion : thing;
     uint16_t explosion_attack = flask_explodes ? flask.attack : flying_spell_attack(thing, projectile);
-    int16_t weakened_to_nothing =
+    bool weakened_to_nothing =
         !flask_explodes && !explosion_attack &&
         (thing == EXPLOSION_THING(EXPLOSION_POISON_BOLT) || thing == EXPLOSION_THING(EXPLOSION_LIGHTNING_BOLT));
+    if (weakened_to_nothing)
+        return;
     /* After a party hit, cell holds the champion index, as in the original. */
-    if (!weakened_to_nothing) {
-        if (place_explosion(explosion, explosion_attack, at,
-                            explosion == EXPLOSION_THING(EXPLOSION_POISON_CLOUD) ? CELL_CENTERED : cell))
-            burn_explosion_square(explosion, explosion_attack, target, outcome);
-    }
+    if (place_explosion(explosion, explosion_attack, at,
+                        explosion == EXPLOSION_THING(EXPLOSION_POISON_CLOUD) ? CELL_CENTERED : cell))
+        burn_explosion_square(explosion, explosion_attack, target, outcome);
 }
 
 void projectile_delete(uint16_t projectile, uint16_t possessing_group, int16_t x, int16_t y)
@@ -653,6 +667,30 @@ static uint16_t lord_chaos_on_square(int16_t x, int16_t y)
     return group;
 }
 
+/* The number of sides of the square with a fluxcage. */
+static int16_t count_fluxcages_around(Location at)
+{
+    int16_t cages = 0;
+    for (int16_t side = 0; side < FUSE_SIDES; side++)
+        cages += is_fluxcage_on_square(at.x + side_step[side].x, at.y + side_step[side].y);
+    return cages;
+}
+
+/* Lord Chaos beside the new fluxcage, looked for north, west, east, then south, reacts to the danger when he is
+   caged on three sides. */
+static void frighten_caged_lord_chaos(int16_t x, int16_t y)
+{
+    static const int16_t search[FUSE_SIDES] = {SIDE_NORTH, SIDE_WEST, SIDE_EAST, SIDE_SOUTH};
+    for (int16_t i = 0; i < FUSE_SIDES; i++) {
+        Location lord = {x + side_step[search[i]].x, y + side_step[search[i]].y};
+        if (!lord_chaos_on_square(lord.x, lord.y))
+            continue;
+        if (count_fluxcages_around(lord) == CAGED_SIDES_DANGER)
+            group_process_reaction_event(lord, REACTION_DANGER_ON_SQUARE);
+        return;
+    }
+}
+
 void projectile_fluxcage_action(int16_t x, int16_t y)
 {
     int16_t type = rec_square_type(map_get_square(x, y));
@@ -670,28 +708,7 @@ void projectile_fluxcage_action(int16_t x, int16_t y)
         .c = fluxcage,
     };
     timeline_add_event(&event);
-    int16_t lord_x = x;
-    int16_t lord_y = y;
-    int16_t cages = 0;
-    if (lord_chaos_on_square(x, y - 1)) {
-        lord_y = y - 1;
-        cages = is_fluxcage_on_square(x + 1, lord_y) + is_fluxcage_on_square(x, lord_y - 1) +
-                is_fluxcage_on_square(x - 1, lord_y);
-    } else if (lord_chaos_on_square(x - 1, y)) {
-        lord_x = x - 1;
-        cages = is_fluxcage_on_square(lord_x, y + 1) + is_fluxcage_on_square(lord_x, y - 1) +
-                is_fluxcage_on_square(lord_x - 1, y);
-    } else if (lord_chaos_on_square(x + 1, y)) {
-        lord_x = x + 1;
-        cages = is_fluxcage_on_square(lord_x, y - 1) + is_fluxcage_on_square(lord_x, y + 1) +
-                is_fluxcage_on_square(lord_x + 1, y);
-    } else if (lord_chaos_on_square(x, y + 1)) {
-        lord_y = y + 1;
-        cages = is_fluxcage_on_square(x - 1, lord_y) + is_fluxcage_on_square(x, lord_y + 1) +
-                is_fluxcage_on_square(x + 1, lord_y);
-    }
-    if (cages == 2)
-        group_process_reaction_event((Location){lord_x, lord_y}, REACTION_DANGER_ON_SQUARE);
+    frighten_caged_lord_chaos(x, y);
 }
 
 void projectile_fuse_action(int16_t x, int16_t y)
@@ -704,16 +721,12 @@ void projectile_fuse_action(int16_t x, int16_t y)
     uint16_t lord_chaos = lord_chaos_on_square(x, y);
     if (!lord_chaos)
         return;
-    /* Sides: 0 west, 1 east, 2 north, 3 south. */
-    int16_t cages[FUSE_SIDES] = {
-        is_fluxcage_on_square(x - 1, y),
-        is_fluxcage_on_square(x + 1, y),
-        is_fluxcage_on_square(x, y - 1),
-        is_fluxcage_on_square(x, y + 1),
-    };
+    int16_t cages[FUSE_SIDES];
     uint16_t count = 0;
-    for (int16_t side = 0; side < FUSE_SIDES; side++)
+    for (int16_t side = 0; side < FUSE_SIDES; side++) {
+        cages[side] = is_fluxcage_on_square(x + side_step[side].x, y + side_step[side].y);
         count += cages[side];
+    }
     int16_t escape_x, escape_y;
     do {
         if (count >= FUSE_SIDES) {
@@ -728,14 +741,8 @@ void projectile_fuse_action(int16_t x, int16_t y)
             if (cages[side])
                 continue;
             cages[side] = 1;
-            if (side == 0)
-                escape_x = x - 1;
-            else if (side == 1)
-                escape_x = x + 1;
-            else if (side == 2)
-                escape_y = y - 1;
-            else
-                escape_y = y + 1;
+            escape_x = x + side_step[side].x;
+            escape_y = y + side_step[side].y;
             break;
         }
     } while (!map_is_square_open(escape_x, escape_y));
@@ -829,8 +836,8 @@ void projectile_trigger_launcher(uint16_t sensor, const TimelineEvent *event)
     uint16_t cell = direction_back(direction);
     uint16_t type = rec_sensor_type(sensor);
     uint16_t data = rec_sensor_data(sensor);
-    int16_t single = type == SENSOR_WALL_LAUNCHER_OBJECT || type == SENSOR_WALL_LAUNCHER_EXPLOSION ||
-                     type == SENSOR_WALL_LAUNCHER_SQUARE_OBJECT;
+    bool single = type == SENSOR_WALL_LAUNCHER_OBJECT || type == SENSOR_WALL_LAUNCHER_EXPLOSION ||
+                  type == SENSOR_WALL_LAUNCHER_SQUARE_OBJECT;
     uint16_t first, second = THING_NONE;
     if (type == SENSOR_WALL_LAUNCHER_EXPLOSION || type == SENSOR_WALL_LAUNCHER_TWO_EXPLOSIONS) {
         second = data - LAUNCHER_EXPLOSION_DATA_BASE;
@@ -843,7 +850,7 @@ void projectile_trigger_launcher(uint16_t sensor, const TimelineEvent *event)
         if (!single) {
             second = find_cell_object(x, y, direction);
             if (second == THING_ENDOFLIST)
-                single = 1;
+                single = true;
             else
                 map_unlink_thing_from_list(second, 0, x, y);
         }
@@ -854,7 +861,7 @@ void projectile_trigger_launcher(uint16_t sensor, const TimelineEvent *event)
         if (!single) {
             second = projectile_get_launch_object(data);
             if (second == THING_NONE)
-                single = 1;
+                single = true;
         }
     }
     if (single)
