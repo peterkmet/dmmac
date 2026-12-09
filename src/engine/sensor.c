@@ -256,17 +256,30 @@ static ClickTest click_test(uint16_t thing, uint16_t previous, Location at, int1
     return (ClickTest){CLICK_RESULT_IGNORED, thing};
 }
 
-bool sensor_is_wall_triggered(int16_t x, int16_t y, int16_t cell)
+/* Counts the sensors in each cell of the square, from its first thing. */
+static void count_cell_sensors(uint16_t first, int16_t remaining[CELL_COUNT])
 {
-    bool triggered = false;
-    int16_t remaining[CELL_COUNT] = {0};
-    uint16_t first = map_get_square_first_thing(x, y);
     for (uint16_t t = first; t != THING_ENDOFLIST; t = rec_thing_next(t)) {
         if (THING_TYPE(t) == THING_SENSOR)
             remaining[THING_CELL(t)]++;
         else if (THING_TYPE(t) > THING_SENSOR)
             break;
     }
+}
+
+/* Wall sensors that keep the object that the leader puts on them. */
+static bool keeps_hand_object(uint16_t type)
+{
+    return type == SENSOR_WALL_OBJECT_REMOVED || type == SENSOR_WALL_SINGLE_OBJECT_STORAGE ||
+           type == SENSOR_WALL_OBJECT_REMOVED_SENSOR_REMOVED;
+}
+
+bool sensor_is_wall_triggered(int16_t x, int16_t y, int16_t cell)
+{
+    bool triggered = false;
+    int16_t remaining[CELL_COUNT] = {0};
+    uint16_t first = map_get_square_first_thing(x, y);
+    count_cell_sensors(first, remaining);
     uint16_t previous = first;
     for (uint16_t t = first; t != THING_ENDOFLIST; previous = t, t = rec_thing_next(t)) {
         if (THING_TYPE(t) != THING_SENSOR) {
@@ -293,9 +306,7 @@ bool sensor_is_wall_triggered(int16_t x, int16_t y, int16_t cell)
         triggered = true;
         if (rec_sensor_is_audible(sensor))
             sound_request_play(SOUND_SWITCH, (Location){g_party_map_x, g_party_map_y}, SOUND_MODE_AFTER_TICK, 0);
-        if (!g_leader_empty_handed &&
-            (type == SENSOR_WALL_OBJECT_REMOVED || type == SENSOR_WALL_SINGLE_OBJECT_STORAGE ||
-             type == SENSOR_WALL_OBJECT_REMOVED_SENSOR_REMOVED)) {
+        if (!g_leader_empty_handed && keeps_hand_object(type)) {
             rec_thing_set_free(g_leader_hand_object);
             inventory_take_hand_object();
         }
@@ -380,6 +391,18 @@ static bool is_object_possessed(int16_t object_type)
     return is_or_contains_object(g_leader_hand_object, object_type);
 }
 
+/* A party sensor: without data it sees the party arrive or leave, with data it sees the party arrive facing one
+   direction. */
+static void process_party_sensor(uint16_t sensor, const SquareChange *s, int16_t data)
+{
+    if (!s->party || !g_party_champion_count)
+        return;
+    if (data)
+        trigger(sensor, s->add && g_party_direction + 1 == data, s->x, s->y); /* data is the direction + 1 */
+    else if (!s->party_on_square)
+        trigger(sensor, s->add, s->x, s->y);
+}
+
 /* A floor sensor: each type tests the thing and what else lies on the square. */
 static void process_floor_sensor(uint16_t sensor, const SquareChange *s, uint8_t square)
 {
@@ -397,14 +420,7 @@ static void process_floor_sensor(uint16_t sensor, const SquareChange *s, uint8_t
             trigger(sensor, add, x, y);
         break;
     case SENSOR_FLOOR_PARTY:
-        if (!s->party || !g_party_champion_count)
-            break;
-        if (!data) {
-            if (!s->party_on_square)
-                trigger(sensor, add, x, y);
-        } else {
-            trigger(sensor, add && g_party_direction + 1 == data, x, y); /* data is the direction + 1 */
-        }
+        process_party_sensor(sensor, s, data);
         break;
     case SENSOR_FLOOR_OBJECT:
         if (s->object_type == data && !s->same_type_present)
