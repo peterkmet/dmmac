@@ -99,7 +99,10 @@ static uint16_t compute_header_chain(uint8_t *h, bool set_last, uint16_t sum)
 bool savefile_decode(const uint8_t *file, uint32_t size, SaveFile *save)
 {
     memset(save, 0, sizeof *save);
-    if (!file || size < SAVE_HEADER_BYTES || !(save->data = malloc(size)))
+    if (!file || size < SAVE_HEADER_BYTES)
+        return false;
+    save->data = malloc(size);
+    if (!save->data)
         return false;
     save->owns_data = true;
     save->header = save->data;

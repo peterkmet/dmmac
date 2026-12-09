@@ -236,8 +236,9 @@ static bool open_audio(void)
         return plat.stream != NULL;
     tried = true;
     SDL_AudioSpec spec = {SDL_AUDIO_S16, AUDIO_CHANNELS, AUDIO_OUTPUT_RATE};
-    if (!SDL_InitSubSystem(SDL_INIT_AUDIO) ||
-        !(plat.stream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, NULL, NULL))) {
+    if (SDL_InitSubSystem(SDL_INIT_AUDIO))
+        plat.stream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, NULL, NULL);
+    if (!plat.stream) {
         SDL_Log("SDL audio: %s", SDL_GetError());
         return false;
     }

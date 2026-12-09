@@ -71,7 +71,8 @@ void gfx_close(void)
 bool gfx_open(const char *path)
 {
     gfx_close();
-    if (!(graphics.data = file_read(path, &graphics.size)) || graphics.size < GFX_HEADER_BYTES)
+    graphics.data = file_read(path, &graphics.size);
+    if (!graphics.data || graphics.size < GFX_HEADER_BYTES)
         goto fail;
     if (be16(graphics.data) != GRAPHICS_DAT_FORMAT_1)
         goto fail;
@@ -80,14 +81,20 @@ bool gfx_open(const char *path)
         goto fail;
     uint32_t off = GFX_HEADER_BYTES + n * (uint32_t)GFX_ITEM_ENTRY_BYTES;
     const uint8_t *sizes = graphics.data + GFX_HEADER_BYTES;
-    if (off > graphics.size || !(graphics.offsets = malloc((n + 1) * sizeof *graphics.offsets)))
+    if (off > graphics.size)
+        goto fail;
+    graphics.offsets = malloc((n + 1) * sizeof *graphics.offsets);
+    if (!graphics.offsets)
         goto fail;
     for (int i = 0; i < n; i++) {
         graphics.offsets[i] = off;
         off += be16(sizes + 2 * i);
     }
     graphics.offsets[n] = off;
-    if (off > graphics.size || !(graphics.decoded = calloc(n, sizeof *graphics.decoded)))
+    if (off > graphics.size)
+        goto fail;
+    graphics.decoded = calloc(n, sizeof *graphics.decoded);
+    if (!graphics.decoded)
         goto fail;
     graphics.item_count = n;
     return true;
@@ -201,7 +208,8 @@ bool gfx_expand(const uint8_t *p, size_t len, Bitmap *bm)
 {
     const uint8_t *end = p + len;
     uint16_t w, h;
-    if (!(p = get_graphic_size(p, end, &w, &h)))
+    p = get_graphic_size(p, end, &w, &h);
+    if (!p)
         return false;
     size_t n = (size_t)w * h;
     uint8_t *px = calloc(n ? n : 1, 1);
@@ -216,7 +224,8 @@ bool gfx_expand_over(const uint8_t *p, size_t len, Bitmap *bm)
 {
     const uint8_t *end = p + len;
     uint16_t w, h;
-    if (!(p = get_graphic_size(p, end, &w, &h)) || w != bm->w || h != bm->h)
+    p = get_graphic_size(p, end, &w, &h);
+    if (!p || w != bm->w || h != bm->h)
         return false;
     expand_commands(p, end, bm->px, w, (size_t)w * h);
     return true;

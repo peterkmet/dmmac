@@ -495,8 +495,11 @@ static const char *get_news(void)
 static bool is_finished(void)
 {
     uint32_t ticks = g_game_time - turn.now.start_time;
-    if (turn.now.wait_only && (turn.now.stop = get_news()))
-        return true;
+    if (turn.now.wait_only) {
+        turn.now.stop = get_news();
+        if (turn.now.stop)
+            return true;
+    }
     if (turn_is_game_over())
         return true;
     if (ticks >= turn.now.max_ticks || turn.now.frames > (uint32_t)turn.now.max_ticks * FRAMES_PER_TICK_LIMIT)

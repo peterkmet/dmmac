@@ -176,7 +176,8 @@ static bool place_in_parents(const uint8_t *record, int16_t *x, int16_t *y, Box 
     while (get_zone_parent(record)) {
         int16_t type = get_zone_type(record);
         if (type < RECORD_INNER_POINT || type > RECORD_INNER_POINT_LAST) {
-            if (!(parent = find(get_zone_parent(record))))
+            parent = find(get_zone_parent(record));
+            if (!parent)
                 break;
             int16_t point_x = get_zone_x(parent);
             int16_t point_y = get_zone_y(parent);
@@ -204,7 +205,11 @@ static bool place_in_parents(const uint8_t *record, int16_t *x, int16_t *y, Box 
             }
             record = parent;
         } else { /* a point inside the rectangle of another point */
-            if (!(parent = find(get_zone_parent(record))) || !(grandparent = find(get_zone_parent(parent))))
+            parent = find(get_zone_parent(record));
+            if (!parent)
+                break;
+            grandparent = find(get_zone_parent(parent));
+            if (!grandparent)
                 break;
             int16_t point_x = get_zone_x(parent);
             int16_t point_y = get_zone_y(parent);
@@ -286,8 +291,11 @@ bool layout_get_zone(int16_t zone, const ZoneItem *sizes, ZoneClip *placed)
 
 bool layout_get_zone_box(int16_t zone, int16_t wp, int16_t hp, Box *box)
 {
-    const uint8_t *r = find(zone), *p;
-    if (!r || !get_zone_parent(r) || !(p = find(get_zone_parent(r))) || get_zone_type(p) != RECORD_SIZE)
+    const uint8_t *r = find(zone);
+    if (!r || !get_zone_parent(r))
+        return false;
+    const uint8_t *p = find(get_zone_parent(r));
+    if (!p || get_zone_type(p) != RECORD_SIZE)
         return false;
     int16_t w = wp == ZONE_SCALE_FULL ? get_zone_x(p) : (int32_t)get_zone_x(p) * wp / ZONE_SCALE_FULL;
     int16_t h = hp == ZONE_SCALE_FULL ? get_zone_y(p) : (int32_t)get_zone_y(p) * hp / ZONE_SCALE_FULL;

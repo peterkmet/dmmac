@@ -130,8 +130,10 @@ static bool read_input(void)
 /* Answers the complete request lines of the input while no turn is pending; a full input without a line end is an error. */
 static void answer_lines(void)
 {
-    char *end;
-    while (client_fd >= 0 && !control_is_turn_pending() && (end = strchr(input, '\n'))) {
+    while (client_fd >= 0 && !control_is_turn_pending()) {
+        char *end = strchr(input, '\n');
+        if (!end)
+            break;
         *end = 0;
         if (end > input) {
             Json reply = {0};

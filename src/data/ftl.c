@@ -241,7 +241,6 @@ bool ftl_load(const uint8_t *raw, size_t len, uint32_t base, FtlImage *img)
     if (!info || !data || !sec[SECTION_CODE] || secsz[SECTION_INFO] < INFO_ENTRY_POINTS ||
         secsz[SECTION_DATA] < DATA_HEADER_BYTES)
         return false;
-
     uint32_t region = be32(info + INFO_REGION_SIZE);
     uint32_t dsize = be32(info + INFO_DATA_SIZE);
     uint32_t jt_off = be32(info + INFO_JUMP_TABLE);
@@ -269,8 +268,10 @@ bool ftl_load(const uint8_t *raw, size_t len, uint32_t base, FtlImage *img)
     uint32_t rle_len = be32(data + DATA_RLE_SIZE);
     uint32_t reloc_len = be32(data + DATA_RELOC_SIZE);
     uint32_t tables_len = secsz[SECTION_DATA] - DATA_HEADER_BYTES;
-    if (size > FTL_MAX_SIZE || base + size > UINT32_MAX || rle_len > tables_len || reloc_len > tables_len - rle_len ||
-        !(mem = calloc(size + 1, 1)))
+    if (size > FTL_MAX_SIZE || base + size > UINT32_MAX || rle_len > tables_len || reloc_len > tables_len - rle_len)
+        goto fail;
+    mem = calloc(size + 1, 1);
+    if (!mem)
         goto fail;
     const uint8_t *rle = data + DATA_HEADER_BYTES;
     ImageBytes image = {mem, size};

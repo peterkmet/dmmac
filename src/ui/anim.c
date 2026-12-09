@@ -188,7 +188,8 @@ bool anim_open(const char *path)
     anim_close();
     const char *slash = strrchr(path, '/');
     snprintf(directory, sizeof directory, "%.*s", slash ? (int)(slash - path) : 1, slash ? path : ".");
-    if (!(chunk_file = file_read(path, &chunk_file_size)))
+    chunk_file = file_read(path, &chunk_file_size);
+    if (!chunk_file)
         return false;
     size_t at = 0;
     while (at + CHUNK_HEADER <= chunk_file_size)
@@ -333,9 +334,11 @@ bool anim_play(const char *path)
     g_input_received = false;
     /* a stop keeps the shown frame for its delay, as the original */
     for (int16_t delay; running && (delay = anim_next_frame()) != ANIM_END;) {
-        while (delay-- > 0 && (running = frame_wait()))
-            if (stop_at_once && input_stops && g_input_received)
+        while (delay-- > 0) {
+            running = frame_wait();
+            if (!running || (stop_at_once && input_stops && g_input_received))
                 break;
+        }
         if (input_stops && g_input_received)
             running = false;
     }

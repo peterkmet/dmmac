@@ -145,8 +145,9 @@ bool action_set_acting_champion(int16_t champion_index)
         return false;
     if (c->slots[SLOT_HAND_ACTION] != THING_NONE) {
         const ObjectInfo *info = tables_get_object_info(inventory_get_object_info_index(c->slots[SLOT_HAND_ACTION]));
-        if (!info || !(set = info->action_set_index))
+        if (!info || !info->action_set_index)
             return false;
+        set = info->action_set_index;
     }
     g_session.acting_champion_index = champion_index;
     set_action_list(set);

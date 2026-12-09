@@ -162,7 +162,8 @@ static bool read_maps(int16_t maps, uint16_t *sum)
     g_dungeon_maps = alloc(maps * MAP_BYTES);
     if (!read_summed_block(g_dungeon_maps, sum, maps * MAP_BYTES))
         return false;
-    if (!(g_dungeon_map_first_column = alloc(maps * 2)))
+    g_dungeon_map_first_column = alloc(maps * 2);
+    if (!g_dungeon_map_first_column)
         return false;
     int16_t columns = 0;
     for (int16_t m = 0; m < maps; m++) {

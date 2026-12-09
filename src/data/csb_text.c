@@ -195,13 +195,17 @@ static bool copy_action_names(const FtlImage *appb)
 bool csb_text_build(const FtlImage *appb, FtlImage *out)
 {
     const char *parts[TEXT_COUNT_CSB][TEXT_PARTS] = {{0}};
-    for (int i = 0; i < ARRAY_COUNT(single_texts); i++)
-        if (!(parts[single_texts[i].text][0] = get_appb_string(appb, single_texts[i].appb)))
+    for (int i = 0; i < ARRAY_COUNT(single_texts); i++) {
+        const char *s = get_appb_string(appb, single_texts[i].appb);
+        if (!s)
             return false;
+        parts[single_texts[i].text][0] = s;
+    }
     for (int i = 0; i < ARRAY_COUNT(table_texts); i++) {
         for (int k = 0; k < table_texts[i].count; k++) {
             int16_t text = table_texts[i].text + k;
-            if (!(parts[text][0] = get_appb_pointed_string(appb, table_texts[i].appb + 4 * k)))
+            parts[text][0] = get_appb_pointed_string(appb, table_texts[i].appb + 4 * k);
+            if (!parts[text][0])
                 return false;
             /* the string index table gives the text in the CSB order */
             if (table_texts[i].kaos_indices) {
@@ -212,9 +216,12 @@ bool csb_text_build(const FtlImage *appb, FtlImage *out)
             }
         }
     }
-    for (int i = 0; i < ARRAY_COUNT(disk_message_texts); i++)
-        if (!(parts[disk_message_texts[i]][0] = get_appb_pointed_string(appb, CSB_APPB_DISK_MESSAGES + 4 * i)))
+    for (int i = 0; i < ARRAY_COUNT(disk_message_texts); i++) {
+        const char *s = get_appb_pointed_string(appb, CSB_APPB_DISK_MESSAGES + 4 * i);
+        if (!s)
             return false;
+        parts[disk_message_texts[i]][0] = s;
+    }
     for (int i = 0; i < ARRAY_COUNT(class_texts); i++) {
         const char **p = parts[class_texts[i].text];
         p[PART_PREFIX] = get_appb_string(appb, class_texts[i].prefix);
