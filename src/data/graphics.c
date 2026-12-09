@@ -5,6 +5,7 @@
 #include "csb_text.h"
 #include "file.h"
 #include "ids.h"
+#include "os.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -83,9 +84,7 @@ bool gfx_open(const char *path)
     const uint8_t *sizes = graphics.data + GFX_HEADER_BYTES;
     if (off > graphics.size)
         goto fail;
-    graphics.offsets = malloc((n + 1) * sizeof *graphics.offsets);
-    if (!graphics.offsets)
-        goto fail;
+    graphics.offsets = os_alloc((n + 1) * sizeof *graphics.offsets);
     for (int i = 0; i < n; i++) {
         graphics.offsets[i] = off;
         off += be16(sizes + 2 * i);
@@ -93,9 +92,7 @@ bool gfx_open(const char *path)
     graphics.offsets[n] = off;
     if (off > graphics.size)
         goto fail;
-    graphics.decoded = calloc(n, sizeof *graphics.decoded);
-    if (!graphics.decoded)
-        goto fail;
+    graphics.decoded = os_alloc(n * sizeof *graphics.decoded);
     graphics.item_count = n;
     return true;
 fail:
@@ -228,9 +225,7 @@ bool gfx_expand(const uint8_t *p, size_t len, Bitmap *bm)
     if (!p)
         return false;
     size_t n = (size_t)w * h;
-    uint8_t *px = calloc(n ? n : 1, 1);
-    if (!px)
-        return false;
+    uint8_t *px = os_alloc(n);
     expand_commands(p, end, px, w, n);
     *bm = (Bitmap){w, h, px};
     return true;
@@ -286,10 +281,8 @@ static bool load_strings(int graphic, StringList *list)
         return false;
     free(list->data);
     free(list->s);
-    list->data = malloc(2 * (size_t)size + 1);
-    list->s = malloc(((size_t)size + 1) * sizeof *list->s);
-    if (!list->data || !list->s)
-        return false;
+    list->data = os_alloc(2 * (size_t)size + 1);
+    list->s = os_alloc(((size_t)size + 1) * sizeof *list->s);
     size_t n = 0;
     for (uint16_t i = 0; i < size; i++) {
         list->data[n++] = (char)(bit7_ends ? p[i] & ~NAME_END_BIT : p[i]);

@@ -3,10 +3,11 @@
 #define DM_DATA_OS_H
 /* Prefixes: os_ */
 
-/* The operating system services that data/ and engine/ need: folders, file times, the log, and fatal errors.
+/* The operating system services that data/ and engine/ need: folders, file times, memory, the log, and fatal errors.
    platform/ sets the hooks; tests set their own. */
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 typedef bool (*OsMakeFolder)(const char *path);
@@ -30,6 +31,8 @@ extern OsFatalHook g_os_fatal_hook; /* NULL: the message goes to stderr */
 void os_log(const char *format, ...) __attribute__((format(printf, 1, 2)));
 /* Formats a message as printf, reports it, and ends the program: a port bug, never bad game data. */
 _Noreturn void os_fatal(const char *format, ...) __attribute__((format(printf, 1, 2)));
+/* Zeroed memory of length bytes, at least 1; calls os_fatal when there is no memory, so it never returns NULL. */
+void *os_alloc(size_t length);
 
 /* Makes the folder. True when the folder exists afterwards (also when it existed before); false when no hook is set. */
 bool os_make_folder(const char *path);

@@ -3,6 +3,7 @@
 #include "bytes.h"
 #include "csb_text.h"
 #include "kaos_addresses.h"
+#include "os.h"
 #include "tables.h"
 #include <stdlib.h>
 #include <string.h>
@@ -208,11 +209,9 @@ static bool copy_dialog_pointers(const FtlImage *appb, const FtlImage *built)
 bool csb_image_build(const FtlImage *appb, FtlImage *out)
 {
     uint32_t size = CSB_IMAGE_END - KAOS_BASE;
-    uint8_t *mem = calloc(size, 1);
-    if (!mem || appb->base != KAOS_BASE || appb->data_base != CSB_APPB_DATA_BASE) {
-        free(mem);
+    if (appb->base != KAOS_BASE || appb->data_base != CSB_APPB_DATA_BASE)
         return false;
-    }
+    uint8_t *mem = os_alloc(size);
     FtlImage built = {.data = mem, .size = size, .base = KAOS_BASE};
     if (!copy_tables(appb, &built) || !copy_action_sets(appb, &built) || !copy_dialog_pointers(appb, &built) ||
         !csb_text_build(appb, &built)) {

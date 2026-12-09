@@ -3,6 +3,7 @@
 #include "bytes.h"
 #include "ids.h"
 #include "kaos_addresses.h"
+#include "os.h"
 #include "tables.h"
 #include <stdlib.h>
 #include <string.h>
@@ -144,16 +145,14 @@ static const char *get_appb_pointed_string(const FtlImage *appb, uint32_t addr)
 }
 
 /* Joins the parts of each text into one block of NUL-terminated strings. */
-static bool join_texts(const char *parts[TEXT_COUNT_CSB][TEXT_PARTS])
+static void join_texts(const char *parts[TEXT_COUNT_CSB][TEXT_PARTS])
 {
     size_t size = TEXT_COUNT_CSB;
     for (int t = 0; t < TEXT_COUNT_CSB; t++)
         for (int k = 0; k < TEXT_PARTS; k++)
             size += parts[t][k] ? strlen(parts[t][k]) : 0;
     free(strings);
-    strings = malloc(size);
-    if (!strings)
-        return false;
+    strings = os_alloc(size);
     uint8_t *o = strings;
     for (int t = 0; t < TEXT_COUNT_CSB; t++) {
         for (int k = 0; k < TEXT_PARTS; k++) {
@@ -164,7 +163,6 @@ static bool join_texts(const char *parts[TEXT_COUNT_CSB][TEXT_PARTS])
         *o++ = 0;
     }
     strings_size = size;
-    return true;
 }
 
 /* Copies the action names list. */
@@ -182,9 +180,7 @@ static bool copy_action_names(const FtlImage *appb)
         return false;
     free(action_names);
     action_names_size = end - CSB_APPB_ACTION_NAMES;
-    action_names = malloc(action_names_size);
-    if (!action_names)
-        return false;
+    action_names = os_alloc(action_names_size);
     memcpy(action_names, names, action_names_size);
     return true;
 }
@@ -227,7 +223,8 @@ bool csb_text_build(const FtlImage *appb, FtlImage *out)
         if (!p[PART_PREFIX] || !p[PART_NAME] || !p[PART_SUFFIX])
             return false;
     }
-    return join_texts(parts) && copy_action_names(appb);
+    join_texts(parts);
+    return copy_action_names(appb);
 }
 
 const uint8_t *csb_text_get_item(int graphic, uint16_t *size)

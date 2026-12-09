@@ -1,10 +1,11 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #include "file.h"
+#include "os.h"
 #include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
 
-/* Reads all of an open file; NULL when a seek, the allocation or the read fails. */
+/* Reads all of an open file; NULL when a seek or the read fails. */
 static uint8_t *read_open_file(FILE *f, size_t *len)
 {
     if (fseek(f, 0, SEEK_END))
@@ -12,9 +13,7 @@ static uint8_t *read_open_file(FILE *f, size_t *len)
     int64_t n = ftell(f);
     if (n < 0 || fseek(f, 0, SEEK_SET))
         return NULL;
-    uint8_t *buf = malloc(n ? (size_t)n : 1);
-    if (!buf)
-        return NULL;
+    uint8_t *buf = os_alloc((size_t)n);
     if (fread(buf, 1, (size_t)n, f) != (size_t)n) {
         free(buf);
         return NULL;

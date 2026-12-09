@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #include "ftl.h"
 #include "bytes.h"
+#include "os.h"
 #include <stdbool.h>
 #include <stdlib.h>
 #include <string.h>
@@ -109,9 +110,7 @@ static uint8_t *unpack(const uint8_t *p, size_t len, uint32_t *out_len)
         return NULL;
     uint32_t words = be32(p + RSHARP_WORD_COUNT);
     Nibbles b = {p + RSHARP_STREAM, (len - RSHARP_STREAM) * 2, 0};
-    uint8_t *out = malloc((size_t)words * 2 + 1);
-    if (!out)
-        return NULL;
+    uint8_t *out = os_alloc((size_t)words * 2 + 1);
     for (uint32_t i = 0; i < words; i++) {
         unsigned v = read_nibble(&b, 1), w;
         if (v == RSHARP_LITERAL)
@@ -270,9 +269,7 @@ bool ftl_load(const uint8_t *raw, size_t len, uint32_t base, FtlImage *img)
     uint32_t tables_len = secsz[SECTION_DATA] - DATA_HEADER_BYTES;
     if (size > FTL_MAX_SIZE || base + size > UINT32_MAX || rle_len > tables_len || reloc_len > tables_len - rle_len)
         goto fail;
-    mem = calloc(size + 1, 1);
-    if (!mem)
-        goto fail;
+    mem = os_alloc(size + 1);
     const uint8_t *rle = data + DATA_HEADER_BYTES;
     ImageBytes image = {mem, size};
     if (expand_data(rle, rle_len, mem, size) != dsize ||

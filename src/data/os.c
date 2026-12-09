@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #include "os.h"
+#include <inttypes.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -39,6 +40,14 @@ _Noreturn void os_fatal(const char *format, ...)
     report(g_os_fatal_hook, format, args);
     va_end(args);
     exit(EXIT_FAILURE);
+}
+
+void *os_alloc(size_t length)
+{
+    void *p = calloc(length ? length : 1, 1);
+    if (!p)
+        os_fatal("out of memory: %" PRIu64 " bytes", (uint64_t)length);
+    return p;
 }
 
 bool os_make_folder(const char *path)
