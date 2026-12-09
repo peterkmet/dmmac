@@ -350,13 +350,10 @@ static uint16_t get_candidate_slot(const Champion *c, uint16_t thing, uint16_t *
    stay in the wall square list until the player accepts the candidate. */
 static void add_candidate_possessions(int16_t champion_index)
 {
-    int16_t x, y;
-    x = g_party_map_x;
-    y = g_party_map_y;
-    map_step(g_party_direction, 1, 0, &x, &y);
+    Location mirror = map_get_party_ahead(g_party_direction);
     uint16_t cell = (g_party_direction + 2) % CELL_COUNT;
     uint16_t backpack = SLOT_BACKPACK_FIRST;
-    for (uint16_t t = map_get_square_first_thing(x, y); t != THING_ENDOFLIST; t = rec_thing_next(t)) {
+    for (uint16_t t = map_get_square_first_thing(mirror.x, mirror.y); t != THING_ENDOFLIST; t = rec_thing_next(t)) {
         uint16_t type = THING_TYPE(t);
         /* Fix: the original reuses a stale slot for things that are not objects; none lie on mirror walls. */
         if (type < THING_WEAPON || type > THING_JUNK || THING_CELL(t) != cell)
@@ -477,14 +474,11 @@ void champion_click_rebirth_panel(int16_t command)
         g_party_champion_count--;
         return;
     }
-    int16_t x, y;
-    x = g_party_map_x;
-    y = g_party_map_y;
-    map_step(g_party_direction, 1, 0, &x, &y);
+    Location wall = map_get_party_ahead(g_party_direction);
     for (uint16_t s = 0; s < SLOT_COUNT; s++)
         if (c->slots[s] != THING_NONE)
-            map_unlink_thing_from_list(c->slots[s], 0, x, y);
-    uint16_t mirror = map_find_thing((Location){x, y}, THING_SENSOR);
+            map_unlink_thing_from_list(c->slots[s], 0, wall.x, wall.y);
+    uint16_t mirror = map_find_thing(wall, THING_SENSOR);
     rec_sensor_set_type(mirror, SENSOR_DISABLED);
     if (g_party_champion_count == 1)
         g_last_party_movement_time = g_game_time;

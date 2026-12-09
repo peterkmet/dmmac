@@ -218,14 +218,6 @@ void command_highlight_disable(void)
     highlight_enabled = false;
 }
 
-/* The square in front of the party. */
-static void get_front_square(int16_t *x, int16_t *y)
-{
-    *x = g_party_map_x;
-    *y = g_party_map_y;
-    map_step(g_party_direction, 1, 0, x, y);
-}
-
 /* Shows a text in the empty viewport: the sleep and freeze screens. */
 static void show_viewport_message(int16_t text)
 {
@@ -455,7 +447,7 @@ static void grab_object(int16_t pile)
     if (g_leader_index == -1)
         return;
     if (pile >= VIEW_CELL_FRONT_FIRST)
-        get_front_square(&at.x, &at.y);
+        at = map_get_party_ahead(g_party_direction);
     if (inventory_grab_object(view_get_result()->pile_top_objects[pile], NORMALIZE(pile + g_party_direction), at))
         g_stop_waiting_for_input = true;
 }
@@ -471,7 +463,7 @@ static void drop_object(int16_t pile)
     if (alcove)
         pile = VIEW_CELL_FRONT_FIRST;
     if (pile >= VIEW_CELL_FRONT_FIRST)
-        get_front_square(&at.x, &at.y);
+        at = map_get_party_ahead(g_party_direction);
     inventory_drop_object(NORMALIZE(pile + g_party_direction), at, alcove && view_get_result()->facing_vi_altar);
     g_stop_waiting_for_input = true;
 }
@@ -479,13 +471,12 @@ static void drop_object(int16_t pile)
 /* The leader hand touches the wall ahead: wall sensors and mirrors. */
 static void touch_front_wall(void)
 {
-    int16_t x, y;
-    get_front_square(&x, &y);
-    if (x < 0 || x >= g_current_map_width || y < 0 || y >= g_current_map_height)
+    Location wall = map_get_party_ahead(g_party_direction);
+    if (wall.x < 0 || wall.x >= g_current_map_width || wall.y < 0 || wall.y >= g_current_map_height)
         return;
     int16_t candidate = g_session.candidate_champion_index;
     /* the wall side that faces the party */
-    g_stop_waiting_for_input = sensor_is_wall_triggered(x, y, direction_back(g_party_direction));
+    g_stop_waiting_for_input = sensor_is_wall_triggered(wall.x, wall.y, direction_back(g_party_direction));
     if (candidate < 0 && g_session.candidate_champion_index >= 0)
         show_candidate();
 }
@@ -554,25 +545,24 @@ static void click_empty_handed(int16_t x, int16_t y, int16_t fx, int16_t fy, boo
 /* Click in the dungeon view (x, y in viewport coordinates): door buttons, objects, the front wall. */
 static void click_in_dungeon_view(int16_t x, int16_t y)
 {
-    int16_t fx, fy;
     const ViewResult *view = view_get_result();
     const Box *wall_box = &view->clickable_boxes[VIEW_CLICK_BOX_WALL];
-    get_front_square(&fx, &fy);
+    Location front = map_get_party_ahead(g_party_direction);
     if (view->square_ahead_element == VIEW_ELEMENT_DOOR_FRONT) {
         if (g_leader_index == -1)
             return;
         if (!g_leader_empty_handed && is_hand_object_thrown(x, y))
             return;
-        if (g_leader_empty_handed && rec_door_has_button(map_get_square_first_thing(fx, fy)) &&
+        if (g_leader_empty_handed && rec_door_has_button(map_get_square_first_thing(front.x, front.y)) &&
             is_in_box(wall_box, x, y)) {
-            sensor_press_door_button(fx, fy);
+            sensor_press_door_button(front.x, front.y);
             g_stop_waiting_for_input = true;
             return;
         }
     }
-    bool imaginary_wall = map_is_imaginary_wall((Location){fx, fy});
+    bool imaginary_wall = map_is_imaginary_wall(front);
     if (g_leader_empty_handed) {
-        click_empty_handed(x, y, fx, fy, imaginary_wall);
+        click_empty_handed(x, y, front.x, front.y, imaginary_wall);
         return;
     }
     bool open_ahead = view->square_ahead_element != VIEW_ELEMENT_WALL || imaginary_wall;

@@ -447,10 +447,7 @@ static void insert_creature_name(char *text, size_t size)
     size_t length = strlen(CREATURE_NAME_TEXT);
     for (char *match = strstr(text, CREATURE_NAME_TEXT); match; match = strstr(match, CREATURE_NAME_TEXT)) {
         if (!name) {
-            int16_t x = g_party_map_x;
-            int16_t y = g_party_map_y;
-            map_step(g_party_direction, 1, 0, &x, &y);
-            uint16_t group = map_find_thing((Location){x, y}, THING_GROUP);
+            uint16_t group = map_find_thing(map_get_party_ahead(g_party_direction), THING_GROUP);
             name = gfx_get_string(group == THING_ENDOFLIST ? TEXT_NO_CREATURE
                                                            : TEXT_CREATURE_NAME_FIRST + rec_group_creature_type(group));
             scroll_redraw = true;

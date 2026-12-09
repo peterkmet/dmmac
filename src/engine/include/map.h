@@ -191,6 +191,8 @@ typedef struct {
 /* The square one level below (LEVEL_DOWN) or above (LEVEL_UP) at the same dungeon place; map -1 when none. */
 Position map_get_level_change_location(Position place, int16_t level_delta);
 
+/* The square one step ahead of the party square in a direction. */
+Location map_get_party_ahead(int16_t direction);
 /* The party stands on the square of the current map. */
 bool map_is_party_on(Location at);
 /* True when square at of the current map is a closed fake wall that the party can walk into. */

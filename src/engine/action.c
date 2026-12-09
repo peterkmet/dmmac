@@ -325,20 +325,13 @@ static void open_window(int16_t champion_index, int16_t skill_index)
 /* Climb down: the party goes down the pit in front with the rope, without fall damage. Returns false without a pit. */
 static bool is_climbed_down(void)
 {
-    int16_t x, y;
-    x = g_party_map_x;
-    y = g_party_map_y;
-    map_step(g_party_direction, 1, 0, &x, &y);
-    if (rec_square_type(map_get_square(x, y)) != SQUARE_PIT ||
-        map_find_thing((Location){x, y}, THING_GROUP) != THING_ENDOFLIST)
+    Location pit = map_get_party_ahead(g_party_direction);
+    if (rec_square_type(map_get_square(pit.x, pit.y)) != SQUARE_PIT ||
+        map_find_thing(pit, THING_GROUP) != THING_ENDOFLIST)
         return false;
-    move_get_move_result(&(Move){.thing = THING_NONE,
-                                 .from.x = g_party_map_x,
-                                 .from.y = g_party_map_y,
-                                 .to.x = x,
-                                 .to.y = y,
-                                 .uses_rope = true},
-                         NULL);
+    move_get_move_result(
+        &(Move){.thing = THING_NONE, .from.x = g_party_map_x, .from.y = g_party_map_y, .to = pit, .uses_rope = true},
+        NULL);
     return true;
 }
 
@@ -590,17 +583,14 @@ bool action_is_action_performed(int16_t champion_index, int16_t action)
     Champion *c = &g_champions[champion_index];
     if (!c->current_health)
         return false;
-    int16_t x, y;
-    x = g_party_map_x;
-    y = g_party_map_y;
-    map_step(c->direction, 1, 0, &x, &y);
-    uint16_t target_group = map_find_thing((Location){x, y}, THING_GROUP);
+    Location target = map_get_party_ahead(c->direction);
+    uint16_t target_group = map_find_thing(target, THING_GROUP);
     const ActionInfo *info = tables_get_action_info(action);
     uint16_t disabled_ticks = info->disabled_ticks;
     uint16_t skill_index = info->skill_index;
     int16_t stamina = random_bit() + info->stamina;
     uint16_t experience = info->experience_gain;
-    uint8_t square = map_get_square(x, y);
+    uint8_t square = map_get_square(target.x, target.y);
     bool performed = true;
     int16_t mana_cost = wizard_mana_cost(champion_index, skill_index);
     switch (is_removed_in_csb(action) ? ACTION_NONE : action) {
@@ -610,7 +600,7 @@ bool action_is_action_performed(int16_t champion_index, int16_t action)
     case ACTION_HACK:
     case ACTION_BERZERK:
     case ACTION_BASH:
-        if (is_door_bashed(champion_index, x, y, square)) {
+        if (is_door_bashed(champion_index, target.x, target.y, square)) {
             disabled_ticks = DOOR_BASH_DISABLED_TICKS;
             break;
         }
@@ -628,7 +618,7 @@ bool action_is_action_performed(int16_t champion_index, int16_t action)
     case ACTION_SLASH:
     case ACTION_CLEAVE:
     case ACTION_STUN:
-        performed = is_melee_performed(champion_index, action, (Location){x, y}, skill_index, target_group);
+        performed = is_melee_performed(champion_index, action, target, skill_index, target_group);
         if (!performed) {
             experience = (int16_t)experience >> 1; /* signed shift as in the original */
             disabled_ticks >>= 1;
@@ -642,7 +632,7 @@ bool action_is_action_performed(int16_t champion_index, int16_t action)
     case ACTION_WAR_CRY:
     case ACTION_CALM:
     case ACTION_BRANDISH:
-        performed = is_group_frightened(champion_index, action, x, y, target_group);
+        performed = is_group_frightened(champion_index, action, target.x, target.y, target_group);
         break;
     case ACTION_FLIP:
         print_message(champion_index, gfx_get_string(random_bit() ? TEXT_FLIP_HEADS : TEXT_FLIP_TAILS));
@@ -681,7 +671,7 @@ bool action_is_action_performed(int16_t champion_index, int16_t action)
         break;
     case ACTION_FLUXCAGE:
         champion_face_party_direction(c);
-        projectile_fluxcage_action(x, y);
+        projectile_fluxcage_action(target.x, target.y);
         break;
     case ACTION_HEAL:
         experience = heal_champion(champion_index, experience);
@@ -700,11 +690,8 @@ bool action_is_action_performed(int16_t champion_index, int16_t action)
         break;
     case ACTION_FUSE: {
         champion_face_party_direction(c);
-        int16_t fuse_x, fuse_y;
-        fuse_x = g_party_map_x;
-        fuse_y = g_party_map_y;
-        map_step(g_party_direction, 1, 0, &fuse_x, &fuse_y);
-        projectile_fuse_action(fuse_x, fuse_y);
+        Location fuse = map_get_party_ahead(g_party_direction);
+        projectile_fuse_action(fuse.x, fuse.y);
         break;
     }
     }

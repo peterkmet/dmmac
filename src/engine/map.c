@@ -235,6 +235,13 @@ Position map_get_level_change_location(Position place, int16_t level_delta)
     return to;
 }
 
+Location map_get_party_ahead(int16_t direction)
+{
+    Location ahead = {g_party_map_x, g_party_map_y};
+    map_step(direction, 1, 0, &ahead.x, &ahead.y);
+    return ahead;
+}
+
 bool map_is_party_on(Location at)
 {
     return g_current_map_index == g_party_map_index && at.x == g_party_map_x && at.y == g_party_map_y;
