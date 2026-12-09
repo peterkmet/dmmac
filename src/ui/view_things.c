@@ -386,66 +386,77 @@ static void show_creature(const SquareDraw *sq, const ViewGroup *group, uint8_t 
     view_free_scaled(&scaled);
 }
 
+/* The facing of a creature relative to the party, FACING_*. */
+static uint16_t get_creature_facing(const SquareDraw *sq, const ViewGroup *group, int16_t creature)
+{
+    return NORMALIZE(sq->dir - get_creature_direction(group, creature));
+}
+
+/* On the D0 side squares a quarter-size creature shows only in the view cell next to the party square. */
+static bool is_creature_hidden(const SquareDraw *sq, const ViewGroup *group, int16_t pos)
+{
+    return group->size == CREATURE_SIZE_QUARTER &&
+           ((sq->view_square == VIEW_SQUARE_D0L && pos != VIEW_CELL_FRONT_RIGHT) ||
+            (sq->view_square == VIEW_SQUARE_D0R && pos != VIEW_CELL_FRONT_LEFT));
+}
+
+/* A group of one creature in the middle of the square, drawn after the last cell. Returns true when it is drawn. */
+static bool show_centered_creature(const SquareDraw *sq, const ViewGroup *group, uint16_t rest)
+{
+    if (rest || sq->pass == DOOR_PASS_BACK)
+        return false;
+    uint16_t facing = get_creature_facing(sq, group, 0);
+    int16_t pos = group->size == CREATURE_SIZE_HALF && (facing & 1) ? VIEW_CELL_FRONT_LEFT : VIEW_CELL_CENTER;
+    if (!is_creature_hidden(sq, group, pos))
+        show_creature(sq, group, group->look[0], facing, pos);
+    return true;
+}
+
+/* A half-size group facing sideways: the creature of the cell (index, or -1) at the front right of a front cell,
+   or in the middle after the last cell. Facing the party or away: both creatures side by side after the last cell.
+   Returns true when the group is complete. */
+static bool show_half_size_creatures(const SquareDraw *sq, const ViewGroup *group, int16_t index, uint16_t rest,
+                                     bool front)
+{
+    int16_t creature = index < 0 ? 0 : index;
+    uint16_t facing = get_creature_facing(sq, group, creature);
+    bool sideways = facing & 1;
+    if (front && sq->pass != DOOR_PASS_FRONT) {
+        if (index >= 0 && sideways)
+            show_creature(sq, group, group->look[index], facing, VIEW_CELL_FRONT_RIGHT);
+        return false;
+    }
+    if (rest || sq->pass == DOOR_PASS_BACK)
+        return false;
+    if (sideways) {
+        if (index >= 0)
+            show_creature(sq, group, group->look[index], facing, VIEW_CELL_CENTER);
+        return false;
+    }
+    /* facing the party or away: both creatures side by side */
+    uint16_t c = get_creature_cell(group, creature);
+    int16_t pos = c == sq->dir || direction_left(sq->dir) == c ? VIEW_CELL_BACK_LEFT : VIEW_CELL_BACK_RIGHT;
+    show_creature(sq, group, group->look[creature], facing, pos);
+    if (rec_group_last_creature(group->thing)) /* the other creature of a half-size pair, beside it */
+        show_creature(sq, group, group->look[creature == 0], facing,
+                      pos == VIEW_CELL_BACK_RIGHT ? VIEW_CELL_BACK_LEFT : VIEW_CELL_BACK_RIGHT);
+    return true;
+}
+
 /* The creatures of the group in view cell sq->cell (map cell sq->map_cell). rest holds the cells still to draw,
    front tells that the cell is a front cell of the pass. Returns true when the group is complete. */
 static bool show_creatures_in_cell(const SquareDraw *sq, const ViewGroup *group, uint16_t rest, bool front)
 {
-    int16_t dir = sq->dir;
-    int16_t view_square = sq->view_square;
-    int16_t pass = sq->pass;
-    int16_t coord = tables_get_view_square(view_square).creature_coord;
-    int16_t index;
-    int16_t second = 0;
-    int16_t pos = sq->cell;
-    bool done = false;
-    if (coord < 0)
+    if (tables_get_view_square(sq->view_square).creature_coord < 0)
         return true;
-    uint16_t creature_index = 0;
-    index = get_creature_in_cell(group, sq->map_cell);
-    if (index < 0) {
-        if (group->size != CREATURE_SIZE_HALF)
-            return false;
-    } else
-        creature_index = index;
-    uint16_t relative = dir - get_creature_direction(group, creature_index);
-    uint16_t facing = NORMALIZE(relative);
-    int sideways = relative & 1;
-    if (group->cells == CELL_CENTERED) { /* one creature in the middle, drawn after the last cell */
-        if (rest || pass == DOOR_PASS_BACK)
-            return false;
-        done = true;
-        pos = group->size == CREATURE_SIZE_HALF && sideways ? VIEW_CELL_FRONT_LEFT : VIEW_CELL_CENTER;
-    } else if (group->size == CREATURE_SIZE_HALF && (front || !rest || index < 0)) {
-        if (!front || pass == DOOR_PASS_FRONT) {
-            if (pass == DOOR_PASS_BACK || rest)
-                return false;
-            if (!sideways) { /* facing the party or away: both creatures side by side */
-                done = true;
-                if (index < 0)
-                    index = 0;
-                second = rec_group_last_creature(group->thing);
-                uint16_t c = get_creature_cell(group, creature_index);
-                pos = c == dir || direction_left(dir) == c ? VIEW_CELL_BACK_LEFT : VIEW_CELL_BACK_RIGHT;
-            } else {
-                if (index < 0)
-                    return false;
-                pos = VIEW_CELL_CENTER;
-            }
-        } else if (index >= 0 && sideways)
-            pos = VIEW_CELL_FRONT_RIGHT;
-        else
-            return false;
-    } else if (group->size != CREATURE_SIZE_QUARTER)
-        return false;
-    if (group->size == CREATURE_SIZE_QUARTER && ((view_square == VIEW_SQUARE_D0L && pos != VIEW_CELL_FRONT_RIGHT) ||
-                                                 (view_square == VIEW_SQUARE_D0R && pos != VIEW_CELL_FRONT_LEFT)))
-        return done;
-    /* NOLINTNEXTLINE(clang-analyzer-security.ArrayBound): a centered group has index 0, see get_creature_in_cell */
-    show_creature(sq, group, group->look[index], facing, pos);
-    if (second) /* the other creature of a half-size pair, beside it */
-        show_creature(sq, group, group->look[index == 0], facing,
-                      pos == VIEW_CELL_BACK_RIGHT ? VIEW_CELL_BACK_LEFT : VIEW_CELL_BACK_RIGHT);
-    return done;
+    if (group->cells == CELL_CENTERED) /* one creature in the middle, drawn after the last cell */
+        return show_centered_creature(sq, group, rest);
+    int16_t index = get_creature_in_cell(group, sq->map_cell);
+    if (group->size == CREATURE_SIZE_HALF)
+        return show_half_size_creatures(sq, group, index, rest, front);
+    if (group->size == CREATURE_SIZE_QUARTER && index >= 0 && !is_creature_hidden(sq, group, sq->cell))
+        show_creature(sq, group, group->look[index], get_creature_facing(sq, group, index), sq->cell);
+    return false;
 }
 
 void view_start_tracks(int16_t dir, Location at)
@@ -512,45 +523,52 @@ typedef struct {
     int16_t flip;
 } ProjectilePose;
 
+/* A projectile flying away from or toward the party: the front or back pose. A rotating projectile turns upside
+   down in the back cells; a projectile that flips on the left mirrors left of the party. */
+static ProjectilePose get_end_on_pose(const SquareDraw *sq, uint8_t pose_flags, int16_t flight_dir, bool odd_square)
+{
+    int16_t kind = pose_flags & PROJECTILE_KIND;
+    bool back = kind < PROJECTILE_NO_BACK && (kind != PROJECTILE_BACK || flight_dir == sq->dir) && !odd_square;
+    ProjectilePose p = {back ? POSE_BACK : POSE_FRONT, 0};
+    if (kind == PROJECTILE_BACK_AND_ROTATION && sq->cell < VIEW_CELL_FRONT_RIGHT)
+        p.flip = FLIP_V;
+    if ((pose_flags & PROJECTILE_FLIP_ON_LEFT) && sq->lane < 1 &&
+        (sq->lane != 0 || (sq->cell != VIEW_CELL_BACK_RIGHT && sq->cell != VIEW_CELL_FRONT_RIGHT)))
+        p.flip |= FLIP_H;
+    return p;
+}
+
+/* A projectile flying across the view: the side pose, mirrored by its direction of flight; a rotating projectile
+   mirrors by its cell and turns upside down on odd squares. */
+static ProjectilePose get_side_pose(const SquareDraw *sq, uint8_t pose_flags, int16_t flight_dir, bool odd_square)
+{
+    int16_t kind = pose_flags & PROJECTILE_KIND;
+    /* without a back graphic the side graphic is second */
+    ProjectilePose p = {kind == PROJECTILE_NO_BACK ? POSE_BACK : POSE_SIDE, 0};
+    if (kind != PROJECTILE_BACK_AND_ROTATION) {
+        p.flip = direction_right(sq->dir) == flight_dir;
+        return p;
+    }
+    p.flip = sq->cell == VIEW_CELL_BACK_LEFT || sq->cell == VIEW_CELL_FRONT_LEFT;
+    if (odd_square)
+        p.flip |= FLIP_V;
+    else
+        p.flip ^= FLIP_H;
+    return p;
+}
+
 /* The pose of a projectile graphic by its direction of flight, and its mirror flags. */
 static ProjectilePose get_projectile_pose(const SquareDraw *sq, const uint8_t *aspect, uint16_t thing)
 {
-    int16_t dir = sq->dir;
-    int16_t cell = sq->cell;
-    int16_t lane = sq->lane;
-    int16_t kind = aspect[PROJECTILE_ASPECT_POSE_BYTE] & PROJECTILE_KIND;
-    int16_t pose;
-    int16_t flip = 0;
-    bool rotates = kind == PROJECTILE_BACK_AND_ROTATION;
-    bool odd_square = rotates && ((sq->at.x + sq->at.y) & 1);
+    uint8_t pose_flags = aspect[PROJECTILE_ASPECT_POSE_BYTE];
+    int16_t kind = pose_flags & PROJECTILE_KIND;
     if (kind == PROJECTILE_NO_BACK_NO_ROTATION)
-        pose = POSE_FRONT;
-    else {
-        int16_t flight_dir = projectile_get_flight_direction(thing);
-        if ((dir & 1) == (flight_dir & 1)) { /* flying away from or toward the party: front or back pose */
-            pose = kind < PROJECTILE_NO_BACK && (kind != PROJECTILE_BACK || flight_dir == dir) && !odd_square
-                       ? POSE_BACK
-                       : POSE_FRONT;
-            if (rotates && cell < VIEW_CELL_FRONT_RIGHT)
-                flip = FLIP_V;
-            if ((aspect[PROJECTILE_ASPECT_POSE_BYTE] & PROJECTILE_FLIP_ON_LEFT) && lane < 1 &&
-                (lane != 0 || (cell != VIEW_CELL_BACK_RIGHT && cell != VIEW_CELL_FRONT_RIGHT)))
-                flip |= FLIP_H;
-        } else { /* flying across: side pose */
-            pose = kind == PROJECTILE_NO_BACK ? POSE_BACK
-                                              : POSE_SIDE; /* without a back graphic the side graphic is second */
-            if (!rotates)
-                flip = direction_right(dir) == flight_dir;
-            else {
-                flip = cell == VIEW_CELL_BACK_LEFT || cell == VIEW_CELL_FRONT_LEFT;
-                if (!odd_square)
-                    flip ^= FLIP_H;
-                else
-                    flip |= FLIP_V;
-            }
-        }
-    }
-    return (ProjectilePose){pose, flip};
+        return (ProjectilePose){POSE_FRONT, 0};
+    int16_t flight_dir = projectile_get_flight_direction(thing);
+    bool odd_square = kind == PROJECTILE_BACK_AND_ROTATION && ((sq->at.x + sq->at.y) & 1);
+    if ((sq->dir & 1) == (flight_dir & 1)) /* flying away from or toward the party: front or back pose */
+        return get_end_on_pose(sq, pose_flags, flight_dir, odd_square);
+    return get_side_pose(sq, pose_flags, flight_dir, odd_square); /* flying across: side pose */
 }
 
 /* A projectile in view cell sq->cell: an object in flight, or a projectile graphic posed and mirrored by
@@ -767,18 +785,76 @@ static void show_cell_objects(const SquareDraw *sq, uint16_t first, int16_t *pil
     }
 }
 
-/* The last group of a square, and whether the square has projectiles and explosions. */
-static void find_square_things(uint16_t first, uint16_t *group_thing, bool *has_projectiles, bool *has_explosions)
+/* The projectiles of map cell sq->map_cell, drawn in view cell sq->cell. */
+static void show_cell_projectiles(const SquareDraw *sq, uint16_t first)
 {
+    if (sq->coord < 0 || !is_cell_in_view(sq->depth, sq->cell))
+        return;
+    for (uint16_t t = first; t != THING_ENDOFLIST; t = rec_thing_next(t))
+        if (THING_TYPE(t) == THING_PROJECTILE && THING_CELL(t) == sq->map_cell)
+            show_projectile(sq, t);
+}
+
+/* The things of a square that draw after its objects. */
+typedef struct {
+    uint16_t group;       /* the last group, or THING_NONE */
+    bool has_projectiles; /* the square has projectiles */
+    bool has_explosions;  /* the square has explosions */
+} SquareThings;
+
+/* The last group of a square, and whether the square has projectiles and explosions. */
+static SquareThings find_square_things(uint16_t first)
+{
+    SquareThings things = {THING_NONE, false, false};
     for (uint16_t t = first; t != THING_ENDOFLIST; t = rec_thing_next(t)) {
         int16_t type = THING_TYPE(t);
         if (type == THING_GROUP)
-            *group_thing = t;
+            things.group = t;
         else if (type == THING_PROJECTILE)
-            *has_projectiles = true;
+            things.has_projectiles = true;
         else if (type == THING_EXPLOSION)
-            *has_explosions = true;
+            things.has_explosions = true;
     }
+    return things;
+}
+
+/* The objects in the alcove of a wall square, in the middle of the side that faces the party. */
+static void show_alcove_objects(SquareDraw *sq, uint16_t first)
+{
+    sq->cell = VIEW_CELL_CENTER;
+    sq->map_cell = direction_back(sq->dir); /* the alcove side of the wall faces the party */
+    /* odd map cells start in the second half of the shifts */
+    int16_t pile = PILE_ALCOVE_FIRST + (sq->map_cell & 1) * PILE_ODD_CELL;
+    show_cell_objects(sq, first, &pile, true);
+}
+
+/* The floor cells of a square in cell order (one cell per nibble): the objects, the creatures, and the projectiles
+   of each cell. sq keeps the last drawn cell. */
+static void show_floor_cells(SquareDraw *sq, uint16_t first, uint16_t order, const SquareThings *things)
+{
+    uint16_t rest = order;
+    int16_t count = 0;
+    bool group_done = things->group == THING_NONE;
+    ViewGroup group;
+    if (!group_done)
+        load_group_aspect(things->group, &group);
+    do {
+        sq->cell = (rest & CELL_ORDER_MASK) - 1;
+        rest >>= CELL_ORDER_SHIFT;
+        count++;
+        sq->map_cell = NORMALIZE(sq->cell + sq->dir);
+        /* odd map cells start in the second half of the shifts */
+        int16_t pile = (sq->map_cell & 1) * PILE_ODD_CELL;
+        show_cell_objects(sq, first, &pile, false);
+        if (sq->depth >= DEPTH_D4)
+            break;
+        bool front = (sq->cell < VIEW_CELL_FRONT_RIGHT || count == 1) &&
+                     (rest == 0 || (rest & CELL_ORDER_MASK) - 1 >= VIEW_CELL_FRONT_RIGHT);
+        if (!group_done)
+            group_done = show_creatures_in_cell(sq, &group, rest, front);
+        if (things->has_projectiles)
+            show_cell_projectiles(sq, first);
+    } while (rest);
 }
 
 void view_draw_square_things(uint16_t first, int16_t dir, Location at, int16_t view_square, uint16_t order)
@@ -792,51 +868,16 @@ void view_draw_square_things(uint16_t first, int16_t dir, Location at, int16_t v
         sq.pass = (order & 1) ? DOOR_PASS_FRONT : DOOR_PASS_BACK;
         order >>= CELL_ORDER_SHIFT;
     }
-    uint16_t rest = order;
-    uint16_t group_thing = THING_NONE;
-    bool alcove = rest == 0;
-    bool has_projectiles = false;
-    bool has_explosions = false;
-    bool group_done = false;
-    bool loaded = false;
-    sq.coord = alcove ? square.alcove_coord : square.object_coord;
-    int16_t count = 0;
-    ViewGroup group;
-    find_square_things(first, &group_thing, &has_projectiles, &has_explosions);
-    do {
-        int16_t pile;
-        if (!alcove) {
-            sq.cell = (rest & CELL_ORDER_MASK) - 1;
-            rest >>= CELL_ORDER_SHIFT;
-            count++;
-            sq.map_cell = NORMALIZE(sq.cell + dir);
-            pile = 0;
-        } else {
-            sq.cell = VIEW_CELL_CENTER;
-            sq.map_cell = direction_back(dir); /* the alcove side of the wall faces the party */
-            pile = PILE_ALCOVE_FIRST;
-        }
-        pile += (sq.map_cell & 1) * PILE_ODD_CELL; /* odd map cells start in the second half of the shifts */
-        show_cell_objects(&sq, first, &pile, alcove);
-        if (alcove || sq.depth >= DEPTH_D4)
-            break;
-        bool front = (sq.cell < VIEW_CELL_FRONT_RIGHT || count == 1) &&
-                     (rest == 0 || (rest & CELL_ORDER_MASK) - 1 >= VIEW_CELL_FRONT_RIGHT);
-        if (group_thing != THING_NONE && !group_done) {
-            if (!loaded) {
-                load_group_aspect(group_thing, &group);
-                loaded = true;
-            }
-            group_done = show_creatures_in_cell(&sq, &group, rest, front);
-        }
-        /* the alcove pass broke out above, so sq.coord is square.object_coord here */
-        if (has_projectiles && square.object_coord >= 0 && is_cell_in_view(sq.depth, sq.cell))
-            for (uint16_t t = first; t != THING_ENDOFLIST; t = rec_thing_next(t))
-                if (THING_TYPE(t) == THING_PROJECTILE && THING_CELL(t) == sq.map_cell)
-                    show_projectile(&sq, t);
-    } while (rest);
+    SquareThings things = find_square_things(first);
+    if (order == 0) { /* no floor cells: the alcove of a wall */
+        sq.coord = square.alcove_coord;
+        show_alcove_objects(&sq, first);
+    } else {
+        sq.coord = square.object_coord;
+        show_floor_cells(&sq, first, order, &things);
+    }
     /* the last drawn map cell decides the rebirth check, as in the original */
-    if (has_explosions)
+    if (things.has_explosions)
         show_explosions(&sq, first);
 }
 
