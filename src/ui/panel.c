@@ -338,10 +338,12 @@ static void print_panel_line(int16_t x, int16_t *y, const char *text)
     for (char *s = buf; *s;) {
         char *rest = s + strlen(s);
         if (strlen(s) > PANEL_LINE_WRAP) {
+            /* NOLINTBEGIN(clang-analyzer-security.ArrayBound): strlen(s) > PANEL_LINE_WRAP, so space stays inside the text */
             char *space = s + PANEL_LINE_WRAP - 1;
             while (space > s && *space != ' ')
                 space--;
             *space = 0;
+            /* NOLINTEND(clang-analyzer-security.ArrayBound) */
             rest = space + 1;
         }
         text_draw(ui_get_viewport(), (Point){x, *y}, COLOR_LIGHT_GRAY, COLOR_DARKEST_GRAY, s);

@@ -206,8 +206,10 @@ static bool is_spell_action_cast(int16_t champion_index, uint16_t explosion_type
     Champion *c = &g_champions[champion_index];
     champion_face_party_direction(c);
     if (c->current_mana < mana_cost) {
+        /* NOLINTBEGIN(clang-analyzer-core.DivideZero): mana is never negative, so mana_cost > current_mana >= 0 */
         attack =
             max16(SPELL_ACTION_ATTACK_MINIMUM, (int16_t)(c->current_mana * attack) / mana_cost); /* 16-bit product */
+        /* NOLINTEND(clang-analyzer-core.DivideZero) */
         mana_cost = c->current_mana;
     }
     bool cast = magic_is_projectile_spell_cast(champion_index, EXPLOSION_THING(explosion_type), attack, mana_cost);

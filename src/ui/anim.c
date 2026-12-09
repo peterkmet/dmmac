@@ -168,6 +168,7 @@ static void play_music(uint16_t number)
     MusicSegment segments[AUDIO_MUSIC_SEGMENTS];
     int sequence_length = 0;
     int count = 0;
+    /* NOLINTNEXTLINE(clang-analyzer-core.UndefinedBinaryOperatorResult): n >= 1, so the loop above sets offsets[0] */
     while (offsets[0] + sequence_length < size && song[offsets[0] + sequence_length] != MUSIC_SEQUENCE_END)
         sequence_length++;
     for (int i = 0; sequence_length && i < MUSIC_PASSES * sequence_length && count < AUDIO_MUSIC_SEGMENTS; i++) {

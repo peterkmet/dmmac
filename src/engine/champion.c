@@ -713,6 +713,7 @@ static void gain_level(int16_t champion_index, uint16_t base, uint16_t level)
     if (c->maximum_stamina > MAXIMUM_STAMINA)
         c->maximum_stamina = MAXIMUM_STAMINA;
     c->attributes |= CHAMPION_ATTR_STATISTICS;
+    /* NOLINTNEXTLINE(clang-analyzer-security.ArrayBound): get_base_skill gives 0-3 for each skill below SKILL_COUNT */
     g_champions[champion_index].runtime.skill_level_up[base] = true;
     print_champion_message(champion_index, TEXT_LEVEL_GAINED + 2 * base);
 }

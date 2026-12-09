@@ -141,8 +141,10 @@ void draw_masked_fill(Bitmap *dst, const Box *box, const MaskedFill *fill)
             int64_t i = (int64_t)(fill->sy + y) * temp_w + fill->sx + x;
             if (dx < 0 || dx >= dst->w || dy < 0 || dy >= dst->h || i < 0 || i >= (int64_t)temp_w * box->h)
                 continue;
+            /* NOLINTBEGIN(clang-analyzer-core.*): the word loop above writes all of temp */
             if (transparent == -1 || temp[i] != (transparent & COLOR_INDEX_MASK))
                 dst->px[dy * dst->w + dx] = temp[i];
+            /* NOLINTEND(clang-analyzer-core.*) */
         }
     free(temp);
 }

@@ -440,6 +440,7 @@ static bool show_creatures_in_cell(const SquareDraw *sq, const ViewGroup *group,
     if (group->size == CREATURE_SIZE_QUARTER && ((view_square == VIEW_SQUARE_D0L && pos != VIEW_CELL_FRONT_RIGHT) ||
                                                  (view_square == VIEW_SQUARE_D0R && pos != VIEW_CELL_FRONT_LEFT)))
         return done;
+    /* NOLINTNEXTLINE(clang-analyzer-security.ArrayBound): a centered group has index 0, see get_creature_in_cell */
     show_creature(sq, group, group->look[index], facing, pos);
     if (second) /* the other creature of a half-size pair, beside it */
         show_creature(sq, group, group->look[index == 0], facing,

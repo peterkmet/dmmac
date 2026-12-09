@@ -433,6 +433,7 @@ int16_t magic_click_cast_spell(void)
     int16_t result = magic_cast_champion_spell(g_magic_caster_champion_index);
     if (result == SPELL_CAST_FAILURE_NEEDS_FLASK)
         return SPELL_CAST_FAILURE;
+    /* NOLINTNEXTLINE(clang-analyzer-security.ArrayBound): a spell is cast only while a champion is the caster */
     Champion *c = &g_champions[g_magic_caster_champion_index];
     c->symbols[0] = 0;
     c->symbol_step = 0;

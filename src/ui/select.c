@@ -170,6 +170,7 @@ bool select_item_box(int16_t item, Box *box)
     int16_t w, h;
     if (screen == SELECT_SCREEN_DONE || item < 0 || item >= item_count(screen))
         return false;
+    /* NOLINTNEXTLINE(clang-analyzer-security.ArrayBound): count <= ITEM_MAX_COUNT on each screen */
     if (!text_get_size(screens[screen].items[item], &w, &h))
         return false;
     box->w = w + 2 * ITEM_MARGIN;
