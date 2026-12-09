@@ -214,15 +214,6 @@ static void open_or_close(TimelineEvent *event)
     }
 }
 
-static void process_teleporter(TimelineEvent *event)
-{
-    open_or_close(event);
-}
-static void process_pit(TimelineEvent *event)
-{
-    open_or_close(event);
-}
-
 /* Shows, hides, or toggles a text. Returns true when the text becomes visible. */
 static bool change_text_visibility(uint16_t text, int16_t effect)
 {
@@ -331,15 +322,17 @@ void event_process_wall(TimelineEvent *event)
     for (uint16_t t = map_get_square_first_thing(x, y); t != THING_ENDOFLIST; t = rec_thing_next(t)) {
         if (THING_TYPE(t) == THING_TEXT && THING_CELL(t) == cell)
             change_text_visibility(t, effect);
-        else if (THING_TYPE(t) == THING_SENSOR && rec_sensor_type(t) == SENSOR_WALL_COUNTER)
+        if (THING_TYPE(t) != THING_SENSOR)
+            continue;
+        if (rec_sensor_type(t) == SENSOR_WALL_COUNTER)
             count(t, effect, x, y, cell);
-        else if (THING_TYPE(t) == THING_SENSOR && rec_sensor_type(t) == SENSOR_WALL_AND_OR_GATE)
+        else if (rec_sensor_type(t) == SENSOR_WALL_AND_OR_GATE)
             set_gate_input(t, effect, x, y, cell);
-        else if (THING_TYPE(t) == THING_SENSOR && projectile_is_launcher_sensor(t) && THING_CELL(t) == cell) {
+        else if (projectile_is_launcher_sensor(t) && THING_CELL(t) == cell) {
             projectile_trigger_launcher(t, event);
             if (rec_sensor_is_once_only(t))
                 rec_sensor_set_type(t, SENSOR_DISABLED);
-        } else if (THING_TYPE(t) == THING_SENSOR && rec_sensor_type(t) == SENSOR_WALL_ENDGAME) {
+        } else if (rec_sensor_type(t) == SENSOR_WALL_ENDGAME) {
             g_session.won = true;
             if (g_adventure != ADVENTURE_CSB) /* DM: the saved game no longer counts; CSB keeps it */
                 savegame_forget();
@@ -395,6 +388,20 @@ bool event_is_door_destroyed(Location at, int16_t attack, bool magic, uint16_t t
     return true;
 }
 
+/* The first ammunition of the quiver for the weapon in the action hand goes to the ready hand. */
+static void ready_next_ammunition(int16_t champion_index)
+{
+    static const uint16_t quiver_order[] = {SLOT_QUIVER_LINE1_1, SLOT_QUIVER_LINE2_1, SLOT_QUIVER_LINE1_2,
+                                            SLOT_QUIVER_LINE2_2};
+    for (int i = 0; i < ARRAY_COUNT(quiver_order); i++) {
+        if (action_is_ammo_for_weapon(champion_index, SLOT_HAND_ACTION, quiver_order[i])) {
+            inventory_add_object_in_slot(champion_index, inventory_take_slot_object(champion_index, quiver_order[i]),
+                                         SLOT_HAND_READY);
+            return;
+        }
+    }
+}
+
 /* The action hand works again: the action defense ends. After a shot the next ammunition of the quiver goes to the
    ready hand (quiver line 1 first, then slots 7-9). */
 static void enable_champion_action(int16_t champion_index)
@@ -405,17 +412,8 @@ static void enable_champion_action(int16_t champion_index)
     if (c->action_index != ACTION_NONE)
         c->action_defense -= tables_get_action_info(c->action_index)->defense;
     if (c->current_health) {
-        if (c->action_index == ACTION_SHOOT && c->slots[SLOT_HAND_READY] == THING_NONE) {
-            static const uint16_t quiver_order[] = {SLOT_QUIVER_LINE1_1, SLOT_QUIVER_LINE2_1, SLOT_QUIVER_LINE1_2,
-                                                    SLOT_QUIVER_LINE2_2};
-            for (int i = 0; i < ARRAY_COUNT(quiver_order); i++) {
-                if (action_is_ammo_for_weapon(champion_index, SLOT_HAND_ACTION, quiver_order[i])) {
-                    inventory_add_object_in_slot(
-                        champion_index, inventory_take_slot_object(champion_index, quiver_order[i]), SLOT_HAND_READY);
-                    break;
-                }
-            }
-        }
+        if (c->action_index == ACTION_SHOOT && c->slots[SLOT_HAND_READY] == THING_NONE)
+            ready_next_ammunition(champion_index);
         c->attributes |= CHAMPION_ATTR_ACTION_HAND;
     }
     c->action_index = ACTION_NONE;
@@ -529,10 +527,8 @@ void event_process_expired(void)
             process_fake_wall(&event);
             break;
         case EVENT_TELEPORTER:
-            process_teleporter(&event);
-            break;
         case EVENT_PIT:
-            process_pit(&event);
+            open_or_close(&event);
             break;
         case EVENT_DOOR:
             process_door(&event);
