@@ -117,7 +117,7 @@ static void refresh_interface(void)
         if (!g_champions[i].current_health)
             continue;
         bool inventory = i == g_session.inventory_champion_index && !g_game_frozen; /* the frozen screen covers it */
-        for (uint16_t slot = 0; slot < (inventory ? SLOT_COUNT : SLOT_HAND_ACTION + 1); slot++)
+        for (int slot = 0; slot < (inventory ? SLOT_COUNT : SLOT_HAND_ACTION + 1); slot++)
             status_draw_slot(i, slot);
         if (inventory)
             ui_draw_viewport();

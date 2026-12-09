@@ -51,7 +51,7 @@ const Adventure *adventure_get(int16_t adventure)
 
 int16_t adventure_find(const char *name)
 {
-    for (int16_t i = 0; i < ARRAY_COUNT(adventures); i++)
+    for (int i = 0; i < ARRAY_COUNT(adventures); i++)
         if (!strcmp(name, adventures[i].name))
             return i;
     return -1;

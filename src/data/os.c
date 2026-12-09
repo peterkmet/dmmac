@@ -21,7 +21,7 @@ static void report(OsLogHook hook, const char *format, va_list args)
     if (hook)
         hook(message);
     else
-        fprintf(stderr, "%s\n", message);
+        (void)fprintf(stderr, "%s\n", message);
 }
 
 void os_log(const char *format, ...)

@@ -52,7 +52,7 @@ static const Option *find_option(const char *name)
 /* The game mode of a --mode value, or -1. */
 static int16_t find_mode(const char *name)
 {
-    for (int16_t mode = 0; mode < ARRAY_COUNT(mode_names); mode++)
+    for (int mode = 0; mode < ARRAY_COUNT(mode_names); mode++)
         if (!strcmp(name, mode_names[mode]))
             return mode;
     return -1;
@@ -83,7 +83,7 @@ static bool write_value(const Option *option, const char *text, Options *options
     case VALUE_COUNT:
     case VALUE_INDEX:
         if (!read_number(text, option->value == VALUE_COUNT ? INT64_MAX : INT16_MAX, &number)) {
-            fprintf(stderr, "%s needs a number of 0 or more\n", option->name);
+            (void)fprintf(stderr, "%s needs a number of 0 or more\n", option->name);
             return false;
         }
         if (option->value == VALUE_COUNT) {
@@ -96,7 +96,7 @@ static bool write_value(const Option *option, const char *text, Options *options
     case VALUE_MODE:
         small = find_mode(text);
         if (small < 0) {
-            fprintf(stderr, "--mode must be vanilla, advanced, or turnbased\n");
+            (void)fprintf(stderr, "--mode must be vanilla, advanced, or turnbased\n");
             return false;
         }
         memcpy(target, &small, sizeof small);
@@ -104,7 +104,7 @@ static bool write_value(const Option *option, const char *text, Options *options
     default: /* VALUE_ADVENTURE */
         small = adventure_find(text);
         if (small < 0) {
-            fprintf(stderr, "--adventure must be dm or csb\n");
+            (void)fprintf(stderr, "--adventure must be dm or csb\n");
             return false;
         }
         memcpy(target, &small, sizeof small);
@@ -118,7 +118,7 @@ OptionsResult options_parse(int argc, char **argv, Options *options)
     for (int i = 1; i < argc; i++) {
         const Option *option = find_option(argv[i]);
         if (!option) {
-            fprintf(stderr, "unknown option: %s\n", argv[i]);
+            (void)fprintf(stderr, "unknown option: %s\n", argv[i]);
             return OPTIONS_ERROR;
         }
         if (!strcmp(option->name, "--help"))
@@ -129,7 +129,7 @@ OptionsResult options_parse(int argc, char **argv, Options *options)
             continue;
         }
         if (i + 1 >= argc) {
-            fprintf(stderr, "%s needs a value\n", option->name);
+            (void)fprintf(stderr, "%s needs a value\n", option->name);
             return OPTIONS_ERROR;
         }
         i++;
@@ -137,7 +137,7 @@ OptionsResult options_parse(int argc, char **argv, Options *options)
             return OPTIONS_ERROR;
     }
     if (options->mode == GAME_MODE_TURNBASED && !transport_is_available()) {
-        fprintf(stderr, "turn-based mode needs macOS\n");
+        (void)fprintf(stderr, "turn-based mode needs macOS\n");
         return OPTIONS_ERROR;
     }
     return OPTIONS_RUN;
@@ -145,9 +145,9 @@ OptionsResult options_parse(int argc, char **argv, Options *options)
 
 void options_print_help(FILE *out)
 {
-    fprintf(out, "Usage: dm [options]\n");
+    (void)fprintf(out, "Usage: dm [options]\n");
     for (int i = 0; i < ARRAY_COUNT(options_table); i++)
-        fprintf(out, "  %-12s %s\n", options_table[i].name, options_table[i].help);
+        (void)fprintf(out, "  %-12s %s\n", options_table[i].name, options_table[i].help);
 }
 
 const char *options_get_mode_name(int16_t mode)

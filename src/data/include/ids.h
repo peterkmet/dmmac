@@ -316,13 +316,13 @@
 
 /* Layout bitmap ids outside tables_get_wall_layout_id: parts of the D3L stairs, of the D1C wall, and the Thieves Eye
    holes. */
-#define LAYOUT_THIEVES_EYE_HOLE_D1C   -53 /* the view behind the D1C wall hole */
-#define LAYOUT_THIEVES_EYE_HOLE_D0C   -52 /* the part of GFX_THIEVES_EYE_HOLE for the D0C door frame */
-#define LAYOUT_INSCRIPTION_WALL       -51
-#define LAYOUT_STAIRS_DOWN_FRONT_D3R2 -36
-#define LAYOUT_STAIRS_DOWN_FRONT_D3L2 -35
-#define LAYOUT_STAIRS_UP_FRONT_D3R2   -34
-#define LAYOUT_STAIRS_UP_FRONT_D3L2   -33
+#define LAYOUT_THIEVES_EYE_HOLE_D1C   (-53) /* the view behind the D1C wall hole */
+#define LAYOUT_THIEVES_EYE_HOLE_D0C   (-52) /* the part of GFX_THIEVES_EYE_HOLE for the D0C door frame */
+#define LAYOUT_INSCRIPTION_WALL       (-51)
+#define LAYOUT_STAIRS_DOWN_FRONT_D3R2 (-36)
+#define LAYOUT_STAIRS_DOWN_FRONT_D3L2 (-35)
+#define LAYOUT_STAIRS_UP_FRONT_D3R2   (-34)
+#define LAYOUT_STAIRS_UP_FRONT_D3L2   (-33)
 #define LAYOUT_PATCH_ONE_CHOICE       54 /* layout bitmap -54: the part of the graphic to copy */
 #define LAYOUT_PATCH_TWO_CHOICES      55
 #define LAYOUT_PATCH_FOUR_CHOICES     56

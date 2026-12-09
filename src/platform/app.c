@@ -678,7 +678,7 @@ void app_close(void)
     gfx_close();
     tables_free();
     if (app.log)
-        fclose(app.log);
+        (void)fclose(app.log);
     plat_quit();
 }
 

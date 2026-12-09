@@ -173,7 +173,7 @@ bool optmenu_process_click(int16_t x, int16_t y)
         return true;
     int16_t column = rows_find_column(x);
     if (row == ROW_MUSIC || row == ROW_FILTER)
-        change_value(1);
+        change_value(1); /* NOLINT(bugprone-branch-clone): these rows step forward on any click */
     else if (is_near_column(column, MINUS_COLUMN))
         change_value(-1);
     else if (is_near_column(column, PLUS_COLUMN))

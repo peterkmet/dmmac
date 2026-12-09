@@ -144,8 +144,8 @@ static uint16_t get_discarded_thing(uint16_t type)
         return THING_NONE;
     int16_t current = g_current_map_index;
     int16_t map = discard.last_map[type];
-    if (map == g_party_map_index && ++map >= dungeon_map_count())
-        map = 0;
+    if (map == g_party_map_index)
+        map = map + 1 < dungeon_map_count() ? map + 1 : 0;
     int16_t first = map;
     for (;;) {
         Found found = find_on_map(map, type);

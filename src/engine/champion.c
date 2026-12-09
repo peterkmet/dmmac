@@ -147,9 +147,9 @@ uint16_t g_dead_champions;
 #define CHAMPION_RECORD_WORD_COUNT 13
 #define CHAMPION_RECORD_SKILL_SIZE 6
 #define WORDS(c)                                                                                                       \
-    &c->enable_action_event_index, &c->hide_damage_received_event_index, (int16_t *)&c->attributes,                    \
-        (int16_t *)&c->wounds, &c->current_health, &c->maximum_health, &c->current_stamina, &c->maximum_stamina,       \
-        &c->current_mana, &c->maximum_mana, &c->action_defense, &c->food, &c->water
+    &(c)->enable_action_event_index, &(c)->hide_damage_received_event_index, (int16_t *)&(c)->attributes,              \
+        (int16_t *)&(c)->wounds, &(c)->current_health, &(c)->maximum_health, &(c)->current_stamina,                    \
+        &(c)->maximum_stamina, &(c)->current_mana, &(c)->maximum_mana, &(c)->action_defense, &(c)->food, &(c)->water
 
 /* The name entry of a reincarnated champion; not saved, the game is frozen during the entry. */
 static struct {

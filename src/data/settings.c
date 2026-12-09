@@ -92,7 +92,7 @@ Settings settings_load(const char *dir)
         FILE *file = fopen(path, "rb");
         if (file) {
             length = fread(text, 1, sizeof text, file); /* one byte above the limit tells a file that is too large */
-            fclose(file);
+            (void)fclose(file);
         }
     }
     return settings_parse(text, length);

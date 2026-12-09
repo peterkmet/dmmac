@@ -30,7 +30,7 @@ uint8_t *file_read(const char *path, size_t *read_length)
     if (!f)
         return NULL;
     uint8_t *buf = read_open_file(f, read_length);
-    fclose(f);
+    (void)fclose(f);
     return buf;
 }
 
@@ -39,7 +39,7 @@ bool file_exists(const char *path)
     FILE *f = fopen(path, "rb");
     if (!f)
         return false;
-    fclose(f);
+    (void)fclose(f);
     return true;
 }
 
@@ -65,6 +65,6 @@ bool file_write(const char *path, const uint8_t *contents, size_t length)
 
 bool file_replace(const char *from, const char *to)
 {
-    remove(to);
+    (void)remove(to); /* a missing target is no error */
     return rename(from, to) == 0;
 }

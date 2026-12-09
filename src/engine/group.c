@@ -394,15 +394,14 @@ static uint32_t next_aspect_time(ActiveGroup *active, int16_t creature_index, bo
         if (tables_get_vertical_range(graphic))
             aspect |= aspect_offset(tables_get_vertical_range(graphic)) << ASPECT_VERTICAL_OFFSET_SHIFT;
         if (!attacking) {
-            if (!(graphic & GRAPHIC_FLIP_NON_ATTACK)) {
-                aspect &= ~ASPECT_FLIPPED;
-            } else if (type == CREATURE_COUATL) {
+            bool may_flip = graphic & GRAPHIC_FLIP_NON_ATTACK;
+            if (may_flip && type == CREATURE_COUATL) {
                 if (random_bit()) {
                     aspect ^= ASPECT_FLIPPED;
                     sound_request_play(get_creature_movement_sound(CREATURE_COUATL), last_turn.at,
                                        SOUND_MODE_AFTER_TICK, 0);
                 }
-            } else if (random_bit()) {
+            } else if (may_flip && random_bit()) {
                 aspect |= ASPECT_FLIPPED;
             } else {
                 aspect &= ~ASPECT_FLIPPED;
