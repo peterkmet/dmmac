@@ -21,4 +21,4 @@ WarningsAsErrors: '*'
 HeaderFilterRegex: 'src/(data|engine|ui|control|platform)/'
 CheckOptions:
   bugprone-suspicious-string-compare.WarnOnImplicitComparison: false
-  readability-function-cognitive-complexity.Threshold: 51
+  readability-function-cognitive-complexity.Threshold: 25
