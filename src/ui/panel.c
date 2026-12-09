@@ -270,37 +270,52 @@ static void format_attributes_text(uint16_t potential, uint16_t actual, char *ds
     append(dst, size, tables_get_text(TABLES_TEXT_ATTRIBUTES_SUFFIX));
 }
 
-int16_t panel_format_object_text(uint16_t thing, char *name, char lines[][PANEL_LINE_SIZE])
+/* Writes the object name: bones with the champion name, a potion with its power rune for a priest above level 1. */
+static void format_object_name(uint16_t thing, int16_t icon, char *name)
 {
-    int16_t icon = object_get_icon_index(thing);
-    int16_t n = 0;
-    uint16_t type = THING_TYPE(thing);
-    uint16_t potential = 0;
-    uint16_t actual = 0;
-    uint16_t weight = inventory_get_object_weight(thing);
     if (icon == ICON_BONES)
         snprintf(name, PANEL_LINE_SIZE, "%.8s%s%s", g_champions[rec_junk_charges(thing)].name,
                  tables_get_text(TABLES_TEXT_BONES_SEPARATOR), gfx_get_object_name(icon));
-    else if (type == THING_POTION && icon != ICON_WATER_FLASK && g_session.inventory_champion_index >= 0 &&
+    else if (THING_TYPE(thing) == THING_POTION && icon != ICON_WATER_FLASK && g_session.inventory_champion_index >= 0 &&
              champion_get_skill_level(g_session.inventory_champion_index, SKILL_PRIEST, false, false) > 1)
         snprintf(name, PANEL_LINE_SIZE, "%c %s",
                  POTION_POWER_SYMBOL_FIRST + rec_potion_power(thing) / POTION_POWER_PER_LEVEL,
                  gfx_get_object_name(icon));
     else
         snprintf(name, PANEL_LINE_SIZE, "%s", gfx_get_object_name(icon));
-    switch (type) {
+}
+
+/* Returns the attribute bits of a weapon or an armour: poisoned (weapons only), broken, cursed. */
+static uint16_t get_wear_attributes(uint16_t thing)
+{
+    bool weapon = THING_TYPE(thing) == THING_WEAPON;
+    uint16_t bits = 0;
+    if (weapon && rec_weapon_is_poisoned(thing))
+        bits |= ATTRIBUTE_POISONED;
+    if (weapon ? rec_weapon_is_broken(thing) : rec_armour_is_broken(thing))
+        bits |= ATTRIBUTE_BROKEN;
+    if (rec_object_is_cursed(thing))
+        bits |= ATTRIBUTE_CURSED;
+    return bits;
+}
+
+/* Writes the condition lines of an object (burnt out, compass direction, waterskin level, attributes);
+   returns the line count. */
+static int16_t format_object_condition(uint16_t thing, int16_t icon, char lines[][PANEL_LINE_SIZE])
+{
+    int16_t n = 0;
+    uint16_t potential = 0;
+    uint16_t actual = 0;
+    switch (THING_TYPE(thing)) {
     case THING_WEAPON:
         potential = ATTRIBUTE_POISONED | ATTRIBUTE_BROKEN | ATTRIBUTE_CURSED;
-        actual = (rec_weapon_is_poisoned(thing) ? ATTRIBUTE_POISONED : 0) |
-                 (rec_weapon_is_broken(thing) ? ATTRIBUTE_BROKEN : 0) |
-                 (rec_object_is_cursed(thing) ? ATTRIBUTE_CURSED : 0);
+        actual = get_wear_attributes(thing);
         if (icon >= ICON_TORCH_UNLIT && icon <= ICON_TORCH_LAST && !rec_weapon_charges(thing))
             snprintf(lines[n++], PANEL_LINE_SIZE, "%s", gfx_get_string(TEXT_BURNT_OUT));
         break;
     case THING_ARMOUR:
         potential = ATTRIBUTE_BROKEN | ATTRIBUTE_CURSED;
-        actual =
-            (rec_armour_is_broken(thing) ? ATTRIBUTE_BROKEN : 0) | (rec_object_is_cursed(thing) ? ATTRIBUTE_CURSED : 0);
+        actual = get_wear_attributes(thing);
         break;
     case THING_POTION:
         potential = ATTRIBUTE_CONSUMABLE;
@@ -321,6 +336,15 @@ int16_t panel_format_object_text(uint16_t thing, char *name, char lines[][PANEL_
     format_attributes_text(potential, actual, lines[n], PANEL_LINE_SIZE);
     if (lines[n][0])
         n++;
+    return n;
+}
+
+int16_t panel_format_object_text(uint16_t thing, char *name, char lines[][PANEL_LINE_SIZE])
+{
+    int16_t icon = object_get_icon_index(thing);
+    uint16_t weight = inventory_get_object_weight(thing);
+    format_object_name(thing, icon, name);
+    int16_t n = format_object_condition(thing, icon, lines);
     char a[NUMBER_TEXT_SIZE], b[NUMBER_TEXT_SIZE];
     snprintf(lines[n++], PANEL_LINE_SIZE, "%s%s%s%s%s", gfx_get_string(TEXT_WEIGHS),
              ui_format_number(a, sizeof a, weight / WEIGHT_TENTHS, false, 0), gfx_get_string(TEXT_DECIMAL_POINT),
