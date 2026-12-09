@@ -164,6 +164,47 @@ const CsbCopy g_csb_copies[] = {
 };
 const int g_csb_copy_count = ARRAY_COUNT(g_csb_copies);
 
+/* Copies the tables that keep their layout from the APPB image into the built image. */
+static bool copy_tables(const FtlImage *appb, const FtlImage *built)
+{
+    for (int i = 0; i < g_csb_copy_count; i++) {
+        uint8_t *dst = ftl_at(built, g_csb_copies[i].kaos, g_csb_copies[i].size);
+        const uint8_t *src = ftl_at(appb, g_csb_copies[i].appb, g_csb_copies[i].size);
+        if (!dst || !src)
+            return false;
+        memcpy(dst, src, g_csb_copies[i].size);
+    }
+    return true;
+}
+
+/* Copies the action sets from the APPB record layout into the DM record layout. */
+static bool copy_action_sets(const FtlImage *appb, const FtlImage *built)
+{
+    for (int i = 0; i < ACTION_SET_COUNT; i++) {
+        const uint8_t *a = ftl_at(appb, CSB_APPB_ACTION_SETS + i * APPB_ACTION_SET_BYTES, APPB_ACTION_SET_BYTES);
+        uint8_t *k = ftl_at(built, KAOS_ACTION_SETS + i * DM_ACTION_SET_BYTES, DM_ACTION_SET_BYTES);
+        if (!a || !k)
+            return false;
+        memcpy(k, a, ACTION_SET_ACTIONS);
+        memcpy(k + DM_ACTION_SET_AT_LEVELS, a + APPB_ACTION_SET_AT_LEVELS, ACTION_SET_LEVELS);
+        k[DM_ACTION_SET_AT_FLAG_BYTE] = a[APPB_ACTION_SET_AT_FLAG_BYTE];
+    }
+    return true;
+}
+
+/* Copies the dialog mouse input pointers; the dialog pointers move with their tables. */
+static bool copy_dialog_pointers(const FtlImage *appb, const FtlImage *built)
+{
+    for (int i = 0; i < DIALOG_TABLE_COUNT; i++) {
+        const uint8_t *p = ftl_at(appb, CSB_APPB_DIALOG_MOUSE_INPUTS + 4 * i, sizeof(uint32_t));
+        uint8_t *q = ftl_at(built, KAOS_DIALOG_MOUSE_INPUTS + 4 * i, sizeof(uint32_t));
+        if (!p || !q)
+            return false;
+        wr32(q, be32(p) - CSB_APPB_DIALOG_TABLES + KAOS_DIALOG_TABLES);
+    }
+    return true;
+}
+
 bool csb_image_build(const FtlImage *appb, FtlImage *out)
 {
     uint32_t size = CSB_IMAGE_END - KAOS_BASE;
@@ -173,37 +214,8 @@ bool csb_image_build(const FtlImage *appb, FtlImage *out)
         return false;
     }
     FtlImage built = {.data = mem, .size = size, .base = KAOS_BASE};
-    for (int i = 0; i < g_csb_copy_count; i++) {
-        uint8_t *dst = ftl_at(&built, g_csb_copies[i].kaos, g_csb_copies[i].size);
-        const uint8_t *src = ftl_at(appb, g_csb_copies[i].appb, g_csb_copies[i].size);
-        if (!dst || !src) {
-            free(mem);
-            return false;
-        }
-        memcpy(dst, src, g_csb_copies[i].size);
-    }
-    for (int i = 0; i < ACTION_SET_COUNT; i++) {
-        const uint8_t *a = ftl_at(appb, CSB_APPB_ACTION_SETS + i * APPB_ACTION_SET_BYTES, APPB_ACTION_SET_BYTES);
-        uint8_t *k = ftl_at(&built, KAOS_ACTION_SETS + i * DM_ACTION_SET_BYTES, DM_ACTION_SET_BYTES);
-        if (!a || !k) {
-            free(mem);
-            return false;
-        }
-        memcpy(k, a, ACTION_SET_ACTIONS);
-        memcpy(k + DM_ACTION_SET_AT_LEVELS, a + APPB_ACTION_SET_AT_LEVELS, ACTION_SET_LEVELS);
-        k[DM_ACTION_SET_AT_FLAG_BYTE] = a[APPB_ACTION_SET_AT_FLAG_BYTE];
-    }
-    /* the dialog pointers move with their tables */
-    for (int i = 0; i < DIALOG_TABLE_COUNT; i++) {
-        const uint8_t *p = ftl_at(appb, CSB_APPB_DIALOG_MOUSE_INPUTS + 4 * i, sizeof(uint32_t));
-        uint8_t *q = ftl_at(&built, KAOS_DIALOG_MOUSE_INPUTS + 4 * i, sizeof(uint32_t));
-        if (!p || !q) {
-            free(mem);
-            return false;
-        }
-        wr32(q, be32(p) - CSB_APPB_DIALOG_TABLES + KAOS_DIALOG_TABLES);
-    }
-    if (!csb_text_build(appb, &built)) {
+    if (!copy_tables(appb, &built) || !copy_action_sets(appb, &built) || !copy_dialog_pointers(appb, &built) ||
+        !csb_text_build(appb, &built)) {
         free(mem);
         return false;
     }
