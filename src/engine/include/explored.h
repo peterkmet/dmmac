@@ -30,7 +30,7 @@ bool explored_is_side_visible(Position place, int16_t direction, int16_t depth, 
 /* Marks the squares that the party sees from place facing direction as seen. */
 void explored_mark_visible(Position place, int16_t direction);
 
-/* Save block: a malloc'd buffer the caller frees. Block: "AMAP", version, map count, then per map its width,
+/* Save block: an os_alloc buffer the caller frees. Block: "AMAP", version, map count, then per map its width,
    height and one byte per square. */
 void explored_save(uint8_t **out_data, size_t *out_length);
 /* Reads a save block of explored_save. Returns false when the block does not fit the loaded dungeon. */

@@ -164,7 +164,7 @@ Call `savefile_free` after a successful decode.
 
 ### `uint8_t *savefile_encode(const SaveFile *s, uint32_t *size)`
 
-Builds a save file from a plain header, the plain blocks, the portraits, and the dungeon. Returns a `malloc` buffer and sets `*size`. Free the buffer with `free`. The function does not change `s`.
+Builds a save file from a plain header, the plain blocks, the portraits, and the dungeon. Returns an `os_alloc` buffer and sets `*size`. Free the buffer with `free`. The function does not change `s`.
 
 The caller fills the header: the 256 random bytes, the 16 keys at `0x136`, and the fields at `0x12a`–`0x1ff`. Use `random16` for the random words and the keys, as the original does. The function then:
 
