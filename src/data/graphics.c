@@ -151,6 +151,37 @@ static inline void put_pixel(PixelWriter *w, uint8_t c)
     w->pos++;
 }
 
+/* Writes a run of cnt pixels of color c. */
+static inline void put_run(PixelWriter *w, uint8_t c, unsigned cnt)
+{
+    for (; cnt; cnt--)
+        put_pixel(w, c);
+}
+
+/* The length of a skip command minus one: from the command, or from the next byte or word. */
+static inline unsigned skip_length(ByteReader *in, uint8_t cmd)
+{
+    unsigned k = (cmd & CMD_COLOR_MASK) | (cmd & CMD_WIDE ? SKIP_WIDE : 0);
+    if (k == SKIP_BYTE)
+        return next_byte(in);
+    if (k == SKIP_BYTE_PLUS_256)
+        return SKIP_BYTE_BASE + next_byte(in);
+    if (k == SKIP_WORD) {
+        k = next_byte(in) << BITS_PER_BYTE;
+        return k | next_byte(in);
+    }
+    return k;
+}
+
+/* The length of a fill, raw or copy command minus one: the next byte, or the next word for a wide command. */
+static inline unsigned long_length(ByteReader *in, uint8_t cmd)
+{
+    unsigned cnt = next_byte(in);
+    if (cmd & CMD_WIDE)
+        cnt = cnt << BITS_PER_BYTE | next_byte(in);
+    return cnt;
+}
+
 /* Decodes the graphic commands into px (w * h pixels); skip commands leave pixels unchanged. */
 static void expand_commands(const uint8_t *p, const uint8_t *end, uint8_t *px, uint16_t w, size_t n)
 {
@@ -159,33 +190,18 @@ static void expand_commands(const uint8_t *p, const uint8_t *end, uint8_t *px, u
     while (out.pos < n) {
         uint8_t cmd = next_byte(&in);
         uint8_t c = cmd & CMD_COLOR_MASK;
-        unsigned cnt;
         if (!(cmd & CMD_LONG)) {
-            for (cnt = (cmd >> 4) + 1; cnt; cnt--)
-                put_pixel(&out, c);
+            put_run(&out, c, (cmd >> 4) + 1);
             continue;
         }
         if ((cmd & CMD_KIND_MASK) == KIND_SKIP) { /* leave pixels transparent */
-            unsigned k = c | (cmd & CMD_WIDE ? SKIP_WIDE : 0);
-            if (k == SKIP_BYTE)
-                k = next_byte(&in);
-            else if (k == SKIP_BYTE_PLUS_256)
-                k = SKIP_BYTE_BASE + next_byte(&in);
-            else if (k == SKIP_WORD) {
-                k = next_byte(&in) << BITS_PER_BYTE;
-                k |= next_byte(&in);
-            }
-            out.pos += k + 1;
+            out.pos += skip_length(&in, cmd) + 1;
             continue;
         }
-        cnt = next_byte(&in);
-        if (cmd & CMD_WIDE)
-            cnt = cnt << BITS_PER_BYTE | next_byte(&in);
-        cnt++;
+        unsigned cnt = long_length(&in, cmd) + 1;
         switch (cmd & CMD_KIND_MASK) {
         case KIND_FILL:
-            while (cnt--)
-                put_pixel(&out, c);
+            put_run(&out, c, cnt);
             break;
         case KIND_RAW: /* two pixels per byte */
             if (cnt & 1)
