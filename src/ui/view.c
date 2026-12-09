@@ -1254,45 +1254,48 @@ typedef struct {
     int16_t px, py;
 } MapDraw;
 
+/* DAIN: the zokathra objects of a square in their cells, inside a wall unless the wall blinks. */
+static void show_map_zokathras(const MapDraw *m, const Aspect *aspect)
+{
+    for (uint16_t thing = aspect->first_thing; thing != THING_ENDOFLIST; thing = rec_thing_next(thing))
+        if (THING_TYPE(thing) == THING_JUNK && object_get_type(thing) == OBJECT_TYPE_ZOKATHRA)
+            show_map_tile(m->dst,
+                          MAP_TILE_ZOKATHRA_FIRST + NORMALIZE(THING_CELL(thing) - m->dir) +
+                              (aspect->element == SQUARE_WALL && !m->blink ? MAP_TILE_IN_WALL : 0),
+                          m->px, m->py);
+}
+
+/* KU: the last creature group of a square, unless its creatures do not show on the map. */
+static void show_map_creatures(const MapDraw *m, uint16_t first)
+{
+    uint16_t group = THING_ENDOFLIST;
+    for (uint16_t thing = first; thing != THING_ENDOFLIST; thing = rec_thing_next(thing))
+        if (THING_TYPE(thing) == THING_GROUP)
+            group = thing;
+    if (group != THING_ENDOFLIST && !(map_get_creature_attributes(group) & CREATURE_NOT_ON_MAP))
+        show_map_tile(m->dst, MAP_TILE_CREATURE_FIRST + (g_game_time & 1), m->px, m->py);
+}
+
 /* The things of a square that the spells show at (m->px, m->py): with DAIN the zokathra objects, the projectiles,
    and the explosions, with KU the creatures. m->blink: the square is a fake wall that blinks. */
 static void show_map_square_things(const MapDraw *m, const Aspect *aspect)
 {
-    Bitmap *dst = m->dst;
-    const uint8_t *spells = m->spells;
-    int16_t dir = m->dir;
-    int16_t px = m->px;
-    int16_t py = m->py;
-    uint16_t explosion = THING_ENDOFLIST;
-    uint16_t projectile = THING_ENDOFLIST;
-    uint16_t group = THING_ENDOFLIST;
+    bool dain = m->spells[MAGIC_MAP_DAIN];
+    if (dain)
+        show_map_zokathras(m, aspect);
+    if (m->spells[MAGIC_MAP_KU])
+        show_map_creatures(m, aspect->first_thing);
+    if (!dain)
+        return;
     for (uint16_t thing = aspect->first_thing; thing != THING_ENDOFLIST; thing = rec_thing_next(thing)) {
-        int16_t type = THING_TYPE(thing);
-        if (type == THING_GROUP && spells[MAGIC_MAP_KU])
-            group = thing;
-        else if (!spells[MAGIC_MAP_DAIN])
-            continue;
-        else if (type == THING_PROJECTILE && projectile == THING_ENDOFLIST)
-            projectile = thing;
-        else if (type == THING_EXPLOSION && explosion == THING_ENDOFLIST)
-            explosion = thing;
-        else if (type == THING_JUNK && object_get_type(thing) == OBJECT_TYPE_ZOKATHRA)
-            show_map_tile(dst,
-                          MAP_TILE_ZOKATHRA_FIRST + NORMALIZE(THING_CELL(thing) - dir) +
-                              (aspect->element == SQUARE_WALL && !m->blink ? MAP_TILE_IN_WALL : 0),
-                          px, py);
-    }
-    if (group != THING_ENDOFLIST && !(map_get_creature_attributes(group) & CREATURE_NOT_ON_MAP))
-        show_map_tile(dst, MAP_TILE_CREATURE_FIRST + (g_game_time & 1), px, py);
-    for (uint16_t thing = projectile; thing != THING_ENDOFLIST; thing = rec_thing_next(thing)) {
-        int16_t tile = THING_TYPE(thing) == THING_PROJECTILE ? get_map_projectile_tile(thing, dir) : -1;
+        int16_t tile = THING_TYPE(thing) == THING_PROJECTILE ? get_map_projectile_tile(thing, m->dir) : -1;
         if (tile >= 0)
-            show_map_tile(dst, tile + NORMALIZE(THING_CELL(thing) - dir), px, py);
+            show_map_tile(m->dst, tile + NORMALIZE(THING_CELL(thing) - m->dir), m->px, m->py);
     }
-    for (uint16_t thing = explosion; thing != THING_ENDOFLIST; thing = rec_thing_next(thing)) {
+    for (uint16_t thing = aspect->first_thing; thing != THING_ENDOFLIST; thing = rec_thing_next(thing)) {
         int16_t tile = THING_TYPE(thing) == THING_EXPLOSION ? get_map_explosion_tile(thing) : -1;
         if (tile >= 0)
-            show_map_tile(dst, tile, px, py);
+            show_map_tile(m->dst, tile, m->px, m->py);
     }
 }
 
