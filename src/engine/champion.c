@@ -627,30 +627,55 @@ static int16_t get_object_skill_bonus(const Champion *c, uint16_t skill)
     return bonus;
 }
 
-int16_t champion_get_skill_level(int16_t champion_index, int16_t skill_index, bool ignore_modifiers,
-                                 bool ignore_temporary)
+/* The permanent experience of a skill. */
+static uint32_t permanent_experience(const Skill *s)
 {
-    if (g_session.party_sleeping)
-        return 1;
-    const Champion *c = &g_champions[champion_index];
-    bool temporary = !ignore_temporary;
-    uint32_t experience = c->skills[skill_index].experience;
-    /* The original adds the temporary experience as an unsigned word. */
-    if (temporary)
-        experience += (uint16_t)c->skills[skill_index].temporary_experience;
+    return s->experience;
+}
+
+/* The permanent and the temporary experience of a skill. */
+static uint32_t all_experience(const Skill *s)
+{
+    /* The original adds the temporary experience as an unsigned word, in 32 bits. */
+    return (uint32_t)s->experience + (uint16_t)s->temporary_experience;
+}
+
+/* Level 1 below LEVEL_EXPERIENCE, one more level for each doubling of the experience that experience_of counts.
+   A hidden skill counts the mean of its own and its base skill experience. */
+static int16_t experience_level(const Champion *c, int16_t skill_index, uint32_t (*experience_of)(const Skill *))
+{
+    uint32_t experience = experience_of(&c->skills[skill_index]);
     if (skill_index >= SKILL_BASE_COUNT) {
-        const Skill *base = &c->skills[get_base_skill(skill_index)];
-        experience += base->experience;
-        if (temporary)
-            experience += (uint16_t)base->temporary_experience;
+        experience += experience_of(&c->skills[get_base_skill(skill_index)]);
         experience >>= 1;
     }
     int16_t level = 1;
     for (; experience >= LEVEL_EXPERIENCE; experience >>= 1)
         level++;
-    if (!ignore_modifiers)
-        level += get_object_skill_bonus(c, skill_index);
     return level;
+}
+
+int16_t champion_get_skill_level(int16_t champion_index, int16_t skill_index)
+{
+    if (g_session.party_sleeping)
+        return 1;
+    const Champion *c = &g_champions[champion_index];
+    return experience_level(c, skill_index, all_experience) + get_object_skill_bonus(c, skill_index);
+}
+
+int16_t champion_get_shown_skill_level(int16_t champion_index, int16_t skill_index)
+{
+    if (g_session.party_sleeping)
+        return 1;
+    const Champion *c = &g_champions[champion_index];
+    return experience_level(c, skill_index, permanent_experience) + get_object_skill_bonus(c, skill_index);
+}
+
+int16_t champion_get_earned_skill_level(int16_t champion_index, int16_t skill_index)
+{
+    if (g_session.party_sleeping)
+        return 1;
+    return experience_level(&g_champions[champion_index], skill_index, permanent_experience);
 }
 
 /* A priest or wizard level: more maximum mana, at most MAXIMUM_MANA, and more antimagic. */
@@ -727,7 +752,7 @@ void champion_add_skill_experience(int16_t champion_index, uint16_t skill, uint1
         experience *= difficulty;
     Champion *c = &g_champions[champion_index];
     uint16_t base = get_base_skill(skill);
-    uint16_t old_level = champion_get_skill_level(champion_index, base, true, true);
+    uint16_t old_level = champion_get_earned_skill_level(champion_index, base);
     if (skill >= SKILL_BASE_COUNT && g_game_time - RECENT_ATTACK_TICKS < (uint32_t)g_last_creature_attack_time)
         experience *= 2;
     Skill *s = &c->skills[skill];
@@ -737,7 +762,7 @@ void champion_add_skill_experience(int16_t champion_index, uint16_t skill, uint1
             bounded_value(1, experience >> TEMPORARY_EXPERIENCE_GAIN_SHIFT, TEMPORARY_EXPERIENCE_GAIN_MAXIMUM);
     if (skill >= SKILL_BASE_COUNT)
         c->skills[base].experience = (uint32_t)c->skills[base].experience + experience;
-    uint16_t level = champion_get_skill_level(champion_index, base, true, true);
+    uint16_t level = champion_get_earned_skill_level(champion_index, base);
     if (level > old_level)
         gain_level(champion_index, base, level);
 }
@@ -824,11 +849,11 @@ int16_t champion_get_strength(int16_t champion_index, int16_t slot)
         int16_t skill = 0;
         strength += w->strength;
         if (w->weapon_class == WEAPON_CLASS_SWING || w->weapon_class == WEAPON_CLASS_DAGGER_AND_AXES)
-            skill = champion_get_skill_level(champion_index, SKILL_SWING, false, false);
+            skill = champion_get_skill_level(champion_index, SKILL_SWING);
         if (w->weapon_class != WEAPON_CLASS_SWING && w->weapon_class < WEAPON_CLASS_FIRST_AMMUNITION)
-            skill += champion_get_skill_level(champion_index, SKILL_THROW, false, false);
+            skill += champion_get_skill_level(champion_index, SKILL_THROW);
         if (w->weapon_class >= WEAPON_CLASS_FIRST_AMMUNITION && w->weapon_class < WEAPON_CLASS_AMMUNITION_END)
-            skill += champion_get_skill_level(champion_index, SKILL_SHOOT, false, false);
+            skill += champion_get_skill_level(champion_index, SKILL_SHOOT);
         strength += skill * 2;
     }
     strength = champion_adjust_by_stamina(champion_index, strength);
@@ -887,7 +912,7 @@ static int16_t resisted_attack(int16_t champion_index, int16_t attack, uint16_t 
         attack = champion_get_adjusted_attack(champion_index, STAT_ANTIFIRE, attack) - g_party.fire_shield_defense;
         break;
     case ATTACK_SELF:
-        defense = (defense >> 1) + champion_get_skill_level(champion_index, SKILL_NINJA, false, false);
+        defense = (defense >> 1) + champion_get_skill_level(champion_index, SKILL_NINJA);
         break;
     case ATTACK_MAGIC:
         return champion_get_adjusted_attack(champion_index, STAT_ANTIMAGIC, attack) - g_party.spell_shield_defense;
@@ -1119,8 +1144,8 @@ static void regenerate_mana(uint16_t champion_index, uint16_t chance)
     }
     if (c->current_mana == c->maximum_mana)
         return;
-    int16_t levels = champion_get_skill_level(champion_index, SKILL_WIZARD, false, false) +
-                     champion_get_skill_level(champion_index, SKILL_PRIEST, false, false);
+    int16_t levels =
+        champion_get_skill_level(champion_index, SKILL_WIZARD) + champion_get_skill_level(champion_index, SKILL_PRIEST);
     if (levels + c->statistics[STAT_WISDOM][STAT_CURRENT] <= chance)
         return;
     int16_t gain = c->maximum_mana / MANA_GAIN_DIVISOR;

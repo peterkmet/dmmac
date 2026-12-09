@@ -1446,7 +1446,7 @@ int16_t group_get_champion_damage(uint16_t group, int16_t champion_index)
     uint16_t wounds = hit_wounds(info);
     uint16_t random = random16();
     int16_t damage = (random & CREATURE_DAMAGE_RANDOM_MASK) + info->attack + difficulty -
-                     2 * champion_get_skill_level(champion_index, SKILL_PARRY, false, false);
+                     2 * champion_get_skill_level(champion_index, SKILL_PARRY);
     if (damage <= 1) {
         if (random_bit())
             return 0;
@@ -1561,7 +1561,7 @@ int16_t group_get_melee_action_damage(const MeleeAttack *melee)
     }
     if (hit) {
         uint16_t random = random16();
-        if ((random & DOUBLE_DAMAGE_RANDOM_MASK) < champion_get_skill_level(champion_index, skill_index, false, false))
+        if ((random & DOUBLE_DAMAGE_RANDOM_MASK) < champion_get_skill_level(champion_index, skill_index))
             damage = damage * 2 + DOUBLE_DAMAGE_BONUS;
         outcome = group_damage_creature(group, creature_index, at, damage);
         /* 16-bit product as in the original */

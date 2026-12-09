@@ -177,7 +177,7 @@ void panel_draw_skills_statistics(void)
     ui_blit_graphic(viewport, GFX_PANEL_EMPTY, ZONE_PANEL, COLOR_RED);
     get_zone_point(ZONE_PANEL_SKILLS, &x, &y);
     for (uint16_t k = 0; k < SKILL_BASE_COUNT; k++) {
-        int16_t level = champion_get_skill_level(champion_index, k, false, true);
+        int16_t level = champion_get_shown_skill_level(champion_index, k);
         if (level == 1)
             continue;
         snprintf(line, sizeof line, "%s %s", panel_get_rank_name(level), gfx_get_string(tables_get_base_skill_text(k)));
@@ -276,7 +276,7 @@ static void format_object_name(uint16_t thing, int16_t icon, char *name)
         snprintf(name, PANEL_LINE_SIZE, "%.8s%s%s", g_champions[rec_junk_charges(thing)].name,
                  tables_get_text(TABLES_TEXT_BONES_SEPARATOR), gfx_get_object_name(icon));
     else if (THING_TYPE(thing) == THING_POTION && icon != ICON_WATER_FLASK && g_session.inventory_champion_index >= 0 &&
-             champion_get_skill_level(g_session.inventory_champion_index, SKILL_PRIEST, false, false) > 1)
+             champion_get_skill_level(g_session.inventory_champion_index, SKILL_PRIEST) > 1)
         snprintf(name, PANEL_LINE_SIZE, "%c %s",
                  POTION_POWER_SYMBOL_FIRST + rec_potion_power(thing) / POTION_POWER_PER_LEVEL,
                  gfx_get_object_name(icon));

@@ -400,7 +400,7 @@ int16_t magic_cast_champion_spell(int16_t champion_index)
     uint16_t experience = required_level * required_level +
                           (power - 1) * spell->base_required_skill_level * SPELL_EXPERIENCE_POWER_FACTOR +
                           required_level * SPELL_EXPERIENCE_LEVEL_FACTOR + (random16() & SPELL_EXPERIENCE_RANDOM_MASK);
-    uint16_t skill_level = champion_get_skill_level(champion_index, spell->skill_index, false, false);
+    uint16_t skill_level = champion_get_skill_level(champion_index, spell->skill_index);
     for (uint16_t missing = skill_level < required_level ? required_level - skill_level : 0; missing; missing--) {
         if (spell_draw_fails(c->statistics[STAT_WISDOM][STAT_CURRENT], random16())) {
             champion_add_skill_experience(champion_index, spell->skill_index,
@@ -427,9 +427,8 @@ int16_t magic_cast_cheat_spell(int16_t champion_index, int16_t spell_index)
     uint8_t power_symbol = spell_get_packed_symbol(spell->symbols, 0);
     int16_t power = power_symbol ? power_symbol - (POWER_SYMBOL_FIRST - 1) : POWER_MON;
     uint16_t disabled_ticks;
-    int16_t result =
-        cast_effect(champion_index, spell, power,
-                    champion_get_skill_level(champion_index, spell->skill_index, false, false), &disabled_ticks);
+    int16_t result = cast_effect(champion_index, spell, power,
+                                 champion_get_skill_level(champion_index, spell->skill_index), &disabled_ticks);
     if (result == SPELL_CAST_SUCCESS)
         magic_disable_action(champion_index, disabled_ticks);
     return result;

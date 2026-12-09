@@ -122,7 +122,7 @@ static void set_action_list(int16_t action_set_index)
         if (action == ACTION_NONE || !info || ((level & ACTION_LEVEL_NEEDS_CHARGES) && !hand_charge_count()))
             continue;
         level &= ~ACTION_LEVEL_NEEDS_CHARGES;
-        if (level <= champion_get_skill_level(g_session.acting_champion_index, info->skill_index, false, false)) {
+        if (level <= champion_get_skill_level(g_session.acting_champion_index, info->skill_index)) {
             g_action_list.actions[n] = action;
             g_action_list.minimum_skill_levels[n++] = level;
         }
@@ -258,7 +258,7 @@ static bool is_shot(int16_t champion_index)
     champion_face_party_direction(c);
     uint16_t thing = inventory_take_slot_object(champion_index, SLOT_HAND_READY);
     sound_request_play(SOUND_SWING, (Location){g_party_map_x, g_party_map_y}, SOUND_MODE_AFTER_TICK, 0);
-    int16_t level = champion_get_skill_level(champion_index, SKILL_SHOOT, false, false);
+    int16_t level = champion_get_skill_level(champion_index, SKILL_SHOOT);
     /* The attack is a byte: the launcher shoot attack plus the level, doubled. */
     projectile_shoot_from_champion(champion_index, thing, (uint8_t)(missile->kinetic_energy + launcher->kinetic_energy),
                                    (uint8_t)((level + (launcher->attributes & WEAPON_SHOOT_ATTACK_MASK)) << 1),
@@ -291,7 +291,7 @@ static uint16_t heal_champion(int16_t champion_index, uint16_t experience)
     int16_t missing = c->maximum_health - c->current_health;
     if (missing <= 0 || !c->current_mana)
         return experience;
-    int16_t step = min16(HEAL_ACTION_MAXIMUM_LEVEL, champion_get_skill_level(champion_index, SKILL_HEAL, false, false));
+    int16_t step = min16(HEAL_ACTION_MAXIMUM_LEVEL, champion_get_skill_level(champion_index, SKILL_HEAL));
     experience = HEAL_ACTION_EXPERIENCE_STEP;
     for (;;) {
         int16_t amount = min16(missing, step);
@@ -314,7 +314,7 @@ static uint16_t heal_champion(int16_t champion_index, uint16_t experience)
 static void open_window(int16_t champion_index, int16_t skill_index)
 {
     uint16_t random = random16();
-    int16_t level = champion_get_skill_level(champion_index, skill_index, false, false);
+    int16_t level = champion_get_skill_level(champion_index, skill_index);
     uint16_t ticks = random % (level + WINDOW_ACTION_LEVEL_BONUS) + WINDOW_ACTION_BASE_TICKS;
     TimelineEvent event = {.map_time = EVENT_MAP_TIME(g_party_map_index, g_game_time + ticks),
                            .type = EVENT_THIEVES_EYE_END};
@@ -410,7 +410,7 @@ static void throw_object(int16_t champion_index, uint16_t thing, int16_t strengt
         }
     }
     champion_add_skill_experience(champion_index, SKILL_THROW, experience);
-    int16_t level = champion_get_skill_level(champion_index, SKILL_THROW, false, false);
+    int16_t level = champion_get_skill_level(champion_index, SKILL_THROW);
     uint16_t energy_random = random16() & THROW_ENERGY_RANDOM_MASK;
     uint16_t attack_random = random16() & THROW_ATTACK_RANDOM_MASK;
     int16_t energy = weapon_energy + strength;
@@ -550,7 +550,7 @@ static bool is_group_frightened(int16_t champion_index, int16_t action, int16_t 
     }
     if (group == THING_ENDOFLIST)
         return false;
-    uint16_t level = champion_get_skill_level(champion_index, SKILL_INFLUENCE, false, false);
+    uint16_t level = champion_get_skill_level(champion_index, SKILL_INFLUENCE);
     const CreatureInfo *info = group_info(group);
     uint16_t roll = random16() % (level + bonus);
     uint16_t fear = creature_fear_resistance(info);
@@ -573,7 +573,7 @@ static int16_t wizard_mana_cost(int16_t champion_index, uint16_t skill_index)
     if (!wizard)
         return 0;
     return SPELL_ACTION_MAXIMUM_LEVEL + 1 -
-           min16(SPELL_ACTION_MAXIMUM_LEVEL, champion_get_skill_level(champion_index, skill_index, false, false));
+           min16(SPELL_ACTION_MAXIMUM_LEVEL, champion_get_skill_level(champion_index, skill_index));
 }
 
 bool action_is_action_performed(int16_t champion_index, int16_t action)

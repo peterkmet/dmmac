@@ -12,7 +12,7 @@ The game tables are in [Static game tables](tables.md). Object record fields go 
 |---|---|
 | Slots | `SLOT_HAND_READY` 0, `SLOT_HAND_ACTION` 1, `SLOT_HEAD` 2, `SLOT_TORSO` 3, `SLOT_LEGS` 4, `SLOT_FEET` 5, `SLOT_POUCH_2` 6, quiver 7–9 and 12, `SLOT_NECK` 10, `SLOT_POUCH_1` 11, `SLOT_BACKPACK_FIRST` 13–29. `SLOT_COUNT` is 30. Slots 30–37 (`SLOT_CHEST_FIRST`) are the open chest. |
 | Skills | Base skills `SKILL_FIGHTER` 0, `SKILL_NINJA` 1, `SKILL_PRIEST` 2, `SKILL_WIZARD` 3. Hidden skills 4–19. Hidden skill `s` belongs to base skill `(s - 4) / 4`. |
-| Skill flags | `champion_get_skill_level` takes `ignore_modifiers` (original flag `0x4000`) and `ignore_temporary` (original flag `0x8000`). |
+| Skill flags | The original flag `0x8000` leaves out the temporary experience (`champion_get_shown_skill_level`), flags `0xC000` also the object modifiers (`champion_get_earned_skill_level`). The port does not use flag `0x4000` alone. |
 | Wounds | Bit `n` is a wound of body slot `n` (0–5). |
 | Attack types | `ATTACK_RAW` 0, `ATTACK_FIRE` 1, `ATTACK_SELF` 2, `ATTACK_BLUNT` 3, `ATTACK_SHARP` 4, `ATTACK_MAGIC` 5, `ATTACK_PSYCHIC` 6, `ATTACK_LIGHTNING` 7. |
 
@@ -56,12 +56,12 @@ The name entry (`champion_start_rename` … `champion_rename_ok`) clears the nam
 
 ## Skill level
 
-`champion_get_skill_level(index, skill, ignore_modifiers, ignore_temporary)`:
+`champion_get_skill_level(index, skill)` is the level of actions and spells. `champion_get_shown_skill_level` (the inventory panel) leaves out the temporary experience. `champion_get_earned_skill_level` (level gains, the endgame) leaves out the temporary experience and the object modifiers.
 
 1. A sleeping party gives level 1.
-2. Experience is the skill experience plus the temporary experience (unless `ignore_temporary`). A hidden skill adds the experience of its base skill and halves the sum.
+2. Experience is the skill experience plus the temporary experience (only `champion_get_skill_level`). A hidden skill adds the experience of its base skill and halves the sum.
 3. Level is 1. It increases by 1 for each halving while the experience is 500 or more.
-4. Unless `ignore_modifiers`: The Firestaff in the action hand adds 1 (complete: 2) to all skills. Neck objects add 1: Gem of Ages (heal), Pendant Feral (wizard), Ekkhard Cross (defend), Moonstone (influence). The Sceptre of Lyf in the action hand adds 1 to heal.
+4. Object modifiers (not `champion_get_earned_skill_level`): The Firestaff in the action hand adds 1 (complete: 2) to all skills. Neck objects add 1: Gem of Ages (heal), Pendant Feral (wizard), Ekkhard Cross (defend), Moonstone (influence). The Sceptre of Lyf in the action hand adds 1 to heal.
 
 ## Experience
 

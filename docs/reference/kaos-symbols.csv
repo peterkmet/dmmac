@@ -1302,7 +1302,7 @@ address,name,signature,subsystem
 0x110714,champion_get_object_removed_from_slot,"uint16_t champion_get_object_removed_from_slot(uint16_t champion_index, uint16_t slot)",champion
 0x1108aa,champion_add_object_in_slot,"void champion_add_object_in_slot(uint16_t champion_index, uint16_t thing, uint16_t slot)",champion
 0x110a12,champion_click_on_slot_box,void champion_click_on_slot_box(uint16_t slot_box),champion
-0x110b20,champion_get_skill_level,"int16_t champion_get_skill_level(int16_t champion_index, int16_t skill_index, bool ignore_modifiers, bool ignore_temporary)",champion
+0x110b20,champion_get_skill_level,"int16_t champion_get_skill_level(int16_t champion_index, int16_t skill_index)",champion
 0x110c2e,champion_add_skill_experience,"void champion_add_skill_experience(uint16_t champion_index, uint16_t skill, uint16_t experience)",champion
 0x110f0c,champion_get_throwing_stamina_cost,int16_t champion_get_throwing_stamina_cost(uint16_t thing),champion
 0x110f4c,champion_get_stamina_adjusted_value,"int16_t champion_get_stamina_adjusted_value(int16_t champion_index, int16_t value)",champion

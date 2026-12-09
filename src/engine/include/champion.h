@@ -210,11 +210,14 @@ bool champion_rename_ok(void);
 /* Vi altar: the champion comes back with no objects and with a lower maximum health. */
 void champion_resurrect(int16_t champion_index);
 
-/* Level 1 below 500 experience, one more level for each doubling. A hidden skill counts the
-   mean of its own and its base skill experience. Sleeping champions have level 1. The flags leave out
-   object modifiers or temporary experience. */
-int16_t champion_get_skill_level(int16_t champion_index, int16_t skill_index, bool ignore_modifiers,
-                                 bool ignore_temporary);
+/* The skill level of actions and spells: level 1 below 500 experience, one more level for each doubling, with the
+   temporary experience and the object modifiers. A hidden skill counts the mean of its own and its base skill
+   experience. Sleeping champions have level 1. */
+int16_t champion_get_skill_level(int16_t champion_index, int16_t skill_index);
+/* The skill level of the inventory panel: as champion_get_skill_level, without the temporary experience. */
+int16_t champion_get_shown_skill_level(int16_t champion_index, int16_t skill_index);
+/* The level from the permanent experience only, without the object modifiers: level gains and the endgame. */
+int16_t champion_get_earned_skill_level(int16_t champion_index, int16_t skill_index);
 /* Experience counts more on difficult maps and in recent fights. A hidden skill also trains its base skill. */
 void champion_add_skill_experience(int16_t champion_index, uint16_t skill, uint16_t experience);
 /* Tenths of a kilogram, rounded up to whole kilograms. */

@@ -166,8 +166,7 @@ static void write_action_list(Json *j, int16_t index)
             if (action == ACTION_NONE || !info ||
                 ((level & ACTION_LEVEL_NEEDS_CHARGES) && !get_action_hand_charges(champion)))
                 continue;
-            if ((level & ~ACTION_LEVEL_NEEDS_CHARGES) <=
-                champion_get_skill_level(index, info->skill_index, false, false))
+            if ((level & ~ACTION_LEVEL_NEEDS_CHARGES) <= champion_get_skill_level(index, info->skill_index))
                 json_str(j, gfx_get_action_name(action));
         }
     }
@@ -188,7 +187,7 @@ static void skills_json(Json *j, int16_t index)
 {
     json_open(j, '{');
     for (int s = 0; s < SKILL_BASE_COUNT; s++) {
-        int16_t level = champion_get_skill_level(index, s, false, false);
+        int16_t level = champion_get_skill_level(index, s);
         const char *rank = panel_get_rank_name(level);
         json_key(j, skill_names[s]);
         json_open(j, '{');
