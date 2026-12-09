@@ -201,12 +201,12 @@ void select_draw(void)
     ui_set_screen_palette(select_palette);
     if (screen == SELECT_SCREEN_DONE)
         return;
-    text_draw_box(&(Box){0, HEADING_TOP, SCREEN_W, LINE_HEIGHT}, true, COLOR_LIGHT_GRAY, COLOR_BLACK,
-                  screens[screen].heading);
+    text_draw_centered(&(Box){0, HEADING_TOP, SCREEN_W, LINE_HEIGHT}, COLOR_LIGHT_GRAY, COLOR_BLACK,
+                       screens[screen].heading);
     for (int i = 0; select_item_box(i, &b); i++) {
         uint8_t color = !is_item_enabled(i) ? COLOR_DARK_GRAY : i == cursor ? COLOR_GOLD : COLOR_LIGHT_GRAY;
-        text_draw_box(&b, true, color, COLOR_BLACK, screens[screen].items[i]);
+        text_draw_centered(&b, color, COLOR_BLACK, screens[screen].items[i]);
     }
     if (message)
-        text_draw_box(&(Box){0, MESSAGE_TOP, SCREEN_W, LINE_HEIGHT}, true, COLOR_LIGHT_GRAY, COLOR_BLACK, message);
+        text_draw_centered(&(Box){0, MESSAGE_TOP, SCREEN_W, LINE_HEIGHT}, COLOR_LIGHT_GRAY, COLOR_BLACK, message);
 }

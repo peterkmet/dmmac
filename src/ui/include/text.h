@@ -26,8 +26,7 @@ void text_draw(Bitmap *bm, Point point, uint8_t fg, uint8_t bg, const char *s);
 void text_draw_screen(int16_t x, int16_t y, uint8_t fg, uint8_t bg, const char *s);
 /* Pixel size of s. Returns false for an empty text. */
 bool text_get_size(const char *s, int16_t *w, int16_t *h);
-/* Draws s on the screen in box, left aligned or centered, vertically centered.
-   The zone data gives this position in the original. */
-void text_draw_box(const Box *box, bool centered, uint8_t fg, uint8_t bg, const char *s);
+/* Draws s on the screen centered in box. The zone data gives this position in the original. */
+void text_draw_centered(const Box *box, uint8_t fg, uint8_t bg, const char *s);
 
 #endif
