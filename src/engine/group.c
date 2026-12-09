@@ -603,6 +603,13 @@ static int16_t fixed_possession_list_start(uint16_t creature_type)
     }
 }
 
+/* The thud of dropped possessions: metallic when a weapon fell. */
+static void play_drop_sound(bool weapon_dropped, int16_t x, int16_t y, int16_t sound_mode)
+{
+    sound_request_play(weapon_dropped ? SOUND_METALLIC_THUD : SOUND_WOODEN_THUD, (Location){x, y}, sound_mode,
+                       sound_mode == SOUND_MODE_EVENT ? 1 : 0);
+}
+
 /* A dead creature leaves the fixed possessions of its type. Possessions with bit 15 drop half of the time. */
 static void drop_fixed_possessions(uint16_t creature_type, int16_t x, int16_t y, int16_t cell, int16_t sound_mode)
 {
@@ -637,8 +644,7 @@ static void drop_fixed_possessions(uint16_t creature_type, int16_t x, int16_t y,
         move_get_move_result(&(Move){.thing = THING_WITH_CELL(thing, drop_cell), .to.x = x, .to.y = y, .enters = true},
                              NULL);
     }
-    sound_request_play(weapon_dropped ? SOUND_METALLIC_THUD : SOUND_WOODEN_THUD, (Location){x, y}, sound_mode,
-                       sound_mode == SOUND_MODE_EVENT ? 1 : 0);
+    play_drop_sound(weapon_dropped, x, y, sound_mode);
 }
 
 void group_drop_group_possessions(int16_t x, int16_t y, uint16_t group, int16_t sound_mode)
@@ -666,8 +672,7 @@ void group_drop_group_possessions(int16_t x, int16_t y, uint16_t group, int16_t 
         thing = next;
     } while (next != THING_ENDOFLIST);
     if (sound_mode != SOUND_MODE_NONE)
-        sound_request_play(weapon_dropped ? SOUND_METALLIC_THUD : SOUND_WOODEN_THUD, (Location){x, y}, sound_mode,
-                           sound_mode == SOUND_MODE_EVENT ? 1 : 0);
+        play_drop_sound(weapon_dropped, x, y, sound_mode);
 }
 
 void group_delete(int16_t x, int16_t y)
@@ -1564,7 +1569,6 @@ int16_t group_get_melee_action_damage(const MeleeAttack *melee)
                                       ((uint16_t)(creature_experience(info) * damage) >> 4) + MELEE_EXPERIENCE_BONUS);
         champion_decrement_stamina(champion_index, random_2bits() + MELEE_HIT_STAMINA);
     } else {
-        damage = 0;
         champion_decrement_stamina(champion_index, random_bit() + 2);
     }
     if (outcome != OUTCOME_ALL_CREATURES_KILLED)
@@ -1676,13 +1680,19 @@ static void finish_movement(GroupTurn *t, int16_t direction)
     if (!t->moved) {
         bool keep_direction = random_2bits() != 0 && t->visible_distance > creature_smell_range(t->info);
         if (keep_direction || t->event_type == REACTION_DANGER_ON_SQUARE) {
-            if (t->event_type < REACTION_PARTY_IS_ADJACENT && !t->moved)
-                return;
-            add_wander_event(t);
+            if (t->event_type >= REACTION_PARTY_IS_ADJACENT)
+                add_wander_event(t);
             return;
         }
     }
     rotate_and_finish(t, direction);
+}
+
+/* The movement of the turn is done after a move, while the group waits to move, or by chance unless danger is on the
+   square; else Lord Chaos tries a jump in a random direction. */
+static bool is_movement_done(const GroupTurn *t)
+{
+    return t->moved || t->ticks_since_last_move == -1 || (t->event_type != REACTION_DANGER_ON_SQUARE && random_2bits());
 }
 
 /* Lord Chaos jumps two squares over a free square, away from fluxcages. Returns true when the turn ended at once. */
@@ -1715,8 +1725,7 @@ static bool jump_archenemy(GroupTurn *t)
         sound_request_play(SOUND_BUZZ, (Location){x, y}, SOUND_MODE_AFTER_TICK, 0);
         if (try_move(t, x, y))
             return true;
-        if (t->moved || t->ticks_since_last_move == -1 ||
-            (t->event_type != REACTION_DANGER_ON_SQUARE && random_2bits())) {
+        if (is_movement_done(t)) {
             finish_movement(t, direction);
             return false;
         }
@@ -1728,8 +1737,7 @@ static bool jump_archenemy(GroupTurn *t)
 /* After a move attempt Lord Chaos may jump in a random direction; any other group finishes its movement. */
 static bool after_move(GroupTurn *t, int16_t direction)
 {
-    if (t->moved || t->ticks_since_last_move == -1 || !t->archenemy ||
-        (t->event_type != REACTION_DANGER_ON_SQUARE && random_2bits())) {
+    if (!t->archenemy || is_movement_done(t)) {
         finish_movement(t, direction);
         return false;
     }
@@ -1803,17 +1811,22 @@ static bool wander_step(GroupTurn *t)
     return after_move(t, direction);
 }
 
+/* The group stops on its square and wanders again. */
+static bool stop_and_wander(GroupTurn *t)
+{
+    t->moved = 0;
+    rec_group_set_behavior(t->group, BEHAVIOR_WANDER);
+    rotate_and_finish(t, 0);
+    return false;
+}
+
 /* Moves toward the target square, or wanders when the group stands on it. */
 static bool approach_target(GroupTurn *t)
 {
     int16_t target_x = t->active->target_x;
     int16_t target_y = t->active->target_y;
-    if (target_x == t->x && target_y == t->y) {
-        t->moved = 0;
-        rec_group_set_behavior(t->group, BEHAVIOR_WANDER);
-        rotate_and_finish(t, 0);
-        return false;
-    }
+    if (target_x == t->x && target_y == t->y)
+        return stop_and_wander(t);
     DirectionPair directions = group_get_directions_to((Location){t->x, t->y}, (Location){target_x, target_y});
     t->direction = directions.primary;
     t->secondary_direction = directions.secondary;
@@ -1838,20 +1851,11 @@ static bool flee(GroupTurn *t)
     t->visible_distance = visible_party_distance(t, t->group, -1, t->x, t->y);
     int16_t from_x, from_y;
     if (!t->visible_distance) {
-        if (--t->active->delay_fleeing == 0) {
-            t->moved = 0;
-            rec_group_set_behavior(t->group, BEHAVIOR_WANDER);
-            rotate_and_finish(t, 0);
-            return false;
-        }
+        if (--t->active->delay_fleeing == 0)
+            return stop_and_wander(t);
         if (random_bit()) {
-            if (get_first_free_direction(t, false) < 0 &&
-                abs16(t->x - g_party_map_x) + abs16(t->y - g_party_map_y) < 2) {
-                t->moved = 0;
-                rec_group_set_behavior(t->group, BEHAVIOR_WANDER);
-                rotate_and_finish(t, 0);
-                return false;
-            }
+            if (get_first_free_direction(t, false) < 0 && abs16(t->x - g_party_map_x) + abs16(t->y - g_party_map_y) < 2)
+                return stop_and_wander(t);
             DirectionPair directions =
                 group_get_directions_to((Location){t->x, t->y}, (Location){t->active->home_x, t->active->home_y});
             t->direction = directions.primary;
@@ -2401,23 +2405,25 @@ MoveResult group_enter_square(const GroupArrival *arrival)
     return result;
 }
 
+/* The waiting group enters the square when neither the party nor another group stands there. */
+static bool enters_free_square(const TimelineEvent *event, int16_t x, int16_t y)
+{
+    if (map_is_party_on((Location){x, y}) || map_find_thing((Location){x, y}, THING_GROUP) != THING_ENDOFLIST)
+        return false;
+    if (event->type == EVENT_MOVE_GROUP_AUDIBLE)
+        sound_request_play(SOUND_BUZZ, (Location){x, y}, SOUND_MODE_AFTER_TICK, 0);
+    move_get_move_result(&(Move){.thing = event->c, .to.x = x, .to.y = y, .enters = true}, NULL);
+    return true;
+}
+
 void group_process_move_event(TimelineEvent *event)
 {
     int16_t x = event_square_x(event);
     int16_t y = event_square_y(event);
-    int16_t retried = 0;
-    for (;;) {
-        if (!map_is_party_on((Location){x, y}) && map_find_thing((Location){x, y}, THING_GROUP) == THING_ENDOFLIST) {
-            if (event->type == EVENT_MOVE_GROUP_AUDIBLE)
-                sound_request_play(SOUND_BUZZ, (Location){x, y}, SOUND_MODE_AFTER_TICK, 0);
-            move_get_move_result(&(Move){.thing = event->c, .to.x = x, .to.y = y, .enters = true}, NULL);
-            return;
-        }
-        if (retried)
-            break;
-        retried = 1;
-        if (rec_group_creature_type(event->c) != CREATURE_LORD_CHAOS || random_2bits())
-            break;
+    if (enters_free_square(event, x, y))
+        return;
+    /* Lord Chaos tries an open square beside the blocked one, 1 time in 4. */
+    if (rec_group_creature_type(event->c) == CREATURE_LORD_CHAOS && !random_2bits()) {
         switch (random_2bits()) {
         case 0:
             x--;
@@ -2432,8 +2438,8 @@ void group_process_move_event(TimelineEvent *event)
             y++;
             break;
         }
-        if (!map_is_square_open(x, y))
-            break;
+        if (map_is_square_open(x, y) && enters_free_square(event, x, y))
+            return;
     }
     event->map_time += MOVE_GROUP_RETRY_TICKS;
     timeline_add_event(event);
