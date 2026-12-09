@@ -595,11 +595,16 @@ static bool wall_face(int16_t x, int16_t y, int16_t face, WallFace *wall)
             wall->text = thing;
         if (THING_TYPE(thing) != THING_SENSOR)
             continue;
-        if (rec_sensor_type(thing) == SENSOR_WALL_CHAMPION_PORTRAIT)
+        uint16_t type = rec_sensor_type(thing);
+        if (type == SENSOR_WALL_CHAMPION_PORTRAIT) {
             wall->mirror = true;
-        else if (rec_sensor_ornament(thing) >= 0 && rec_sensor_type(thing) == SENSOR_WALL_ORNAMENT_CLICK)
+            continue;
+        }
+        if (rec_sensor_ornament(thing) < 0)
+            continue;
+        if (type == SENSOR_WALL_ORNAMENT_CLICK)
             wall->switch_ = true;
-        else if (rec_sensor_ornament(thing) >= 0 && wall_sensor_takes_object(rec_sensor_type(thing))) {
+        else if (wall_sensor_takes_object(type)) {
             if (rec_sensor_data(thing) >= ICON_TORCH_UNLIT && rec_sensor_data(thing) <= ICON_TORCH_LAST)
                 wall->torch_holder = true; /* it wants a torch */
             else {
@@ -704,42 +709,41 @@ const char *state_get_creature_name(uint16_t type)
     return type < CREATURE_TYPE_COUNT ? creature_names[type] : "unknown";
 }
 
-void state_write_explosion_name(Json *j, uint16_t type)
+/* The protocol name of an explosion type, or NULL for an unknown type. */
+static const char *get_explosion_name(uint16_t type)
 {
     switch (type) {
     case EXPLOSION_FIREBALL:
-        json_str(j, "fireball");
-        return;
+        return "fireball";
     case EXPLOSION_SLIME:
-        json_str(j, "slime");
-        return;
+        return "slime";
     case EXPLOSION_LIGHTNING_BOLT:
-        json_str(j, "lightning");
-        return;
+        return "lightning";
     case EXPLOSION_HARM_NON_MATERIAL:
-        json_str(j, "harm_non_material");
-        return;
+        return "harm_non_material";
     case EXPLOSION_OPEN_DOOR:
-        json_str(j, "open_door");
-        return;
+        return "open_door";
     case EXPLOSION_POISON_BOLT:
-        json_str(j, "poison_bolt");
-        return;
+        return "poison_bolt";
     case EXPLOSION_POISON_CLOUD:
-        json_str(j, "poison_cloud");
-        return;
+        return "poison_cloud";
     case EXPLOSION_SMOKE:
-        json_str(j, "smoke");
-        return;
+        return "smoke";
     case EXPLOSION_FLUXCAGE:
-        json_str(j, "fluxcage");
-        return;
+        return "fluxcage";
     case EXPLOSION_REBIRTH_STEP_1:
     case EXPLOSION_REBIRTH_STEP_2:
-        json_str(j, "rebirth");
-        return;
+        return "rebirth";
     }
-    json_int(j, type);
+    return NULL;
+}
+void state_write_explosion_name(Json *j, uint16_t type)
+{
+    const char *name = get_explosion_name(type);
+    if (name)
+        json_str(j, name);
+    else
+        json_int(j, type);
 }
 
 /* Creature groups, objects per cell, projectiles, and explosions on a square. */
@@ -835,22 +839,19 @@ static void seen_square_json(Json *j, int16_t depth, int16_t side)
     json_key_int(j, "x", x);
     json_key_int(j, "y", y);
     json_key_str(j, "element", look_names[look]);
-    if (in_party_map(x, y)) {
-        if (rec_square_type(square) == SQUARE_DOOR) {
-            uint16_t door = map_get_first_thing_at((Position){g_party_map_index, x, y});
-            json_key_str(j, "door", get_door_state_name(rec_door_state(square)));
-            if (THING_TYPE(door) == THING_DOOR && door != THING_ENDOFLIST)
-                json_key_bool(j, "button", rec_door_has_button(door));
-        }
-        if (look == LOOK_WALL) {
-            wall_faces_json(j, depth, side, x, y);
-        } else {
-            if (depth >= 1)
-                floor_ornament_json(j, x, y);
-            write_square_things(j, x, y);
-        }
-    } else if (look == LOOK_WALL) {
+    /* a square outside the map is a wall: its square byte is 0 */
+    if (rec_square_type(square) == SQUARE_DOOR) {
+        uint16_t door = map_get_first_thing_at((Position){g_party_map_index, x, y});
+        json_key_str(j, "door", get_door_state_name(rec_door_state(square)));
+        if (THING_TYPE(door) == THING_DOOR && door != THING_ENDOFLIST)
+            json_key_bool(j, "button", rec_door_has_button(door));
+    }
+    if (look == LOOK_WALL) {
         wall_faces_json(j, depth, side, x, y); /* a border wall outside the map can show a random ornament */
+    } else {
+        if (depth >= 1)
+            floor_ornament_json(j, x, y);
+        write_square_things(j, x, y);
     }
     json_close(j, '}');
 }
