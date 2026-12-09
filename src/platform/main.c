@@ -14,13 +14,14 @@ int main(int argc, char **argv)
     }
     if (result == OPTIONS_ERROR || !app_open(&options))
         return 1;
+    int status = 0;
     for (int64_t frame = 0; options.frames < 0 || frame < options.frames; frame++) {
         AppFrame step = app_run_frame();
         if (step == APP_FRAME_FAILED)
-            return 1;
-        if (step == APP_FRAME_QUIT)
+            status = 1;
+        if (step != APP_FRAME_NEXT)
             break;
     }
-    app_close();
-    return 0;
+    app_close(); /* also after a failed frame: removes the control socket file and closes the log */
+    return status;
 }
