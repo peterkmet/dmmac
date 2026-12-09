@@ -320,17 +320,14 @@ static int16_t get_creature_in_cell(const ViewGroup *s, uint16_t cell)
 {
     if (s->cells == CELL_CENTERED)
         return 0;
-    int16_t i = rec_group_last_creature(s->thing);
-    if (s->size == CREATURE_SIZE_HALF) {
-        if ((cell & 1) == (s->dirs & 1))
-            cell = direction_left(cell);
-        for (; i >= 0; i--)
-            if (cell == get_creature_cell(s, i) || direction_right(cell) == get_creature_cell(s, i))
-                return i;
-    } else
-        for (; i >= 0; i--)
-            if (cell == get_creature_cell(s, i))
-                return i;
+    bool half = s->size == CREATURE_SIZE_HALF;
+    if (half && (cell & 1) == (s->dirs & 1))
+        cell = direction_left(cell);
+    for (int16_t i = rec_group_last_creature(s->thing); i >= 0; i--) {
+        uint16_t creature_cell = get_creature_cell(s, i);
+        if (creature_cell == cell || (half && creature_cell == direction_right(cell)))
+            return i;
+    }
     return -1;
 }
 
