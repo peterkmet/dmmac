@@ -374,7 +374,7 @@ void gameloop_tick(void)
     if (g_session.party_dead) {
         status_draw_all(0); /* the dead champions show during the death scream */
         show_death_spell_area(before);
-        startend_run_endgame(true);
+        startend_run_endgame();
         return;
     }
     advance_game_time();

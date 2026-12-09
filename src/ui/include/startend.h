@@ -39,10 +39,11 @@ void startend_save_game(void);
 bool startend_load_saved_game(void);
 /* Draws the credits graphic on the whole screen; the caller sets the credits palette. */
 void startend_draw_credits(void);
-/* The end of the game: game over (party_dead true), won (g_session.won), or quit (party_dead false). It
-   returns after RESTART THIS GAME loaded the saved game, or after the credits with g_return_to_entrance set:
-   the port shows the entrance after the credits instead of quitting (deliberate deviation). */
-void startend_run_endgame(bool party_dead);
+/* The end of the game, game over or won (g_session.won): the party end, then the credits. It returns after
+   RESTART THIS GAME loaded the saved game, or after the credits with g_return_to_entrance set: the port shows the
+   entrance after the credits instead of quitting (deliberate deviation). QUIT of the save dialog shows only the
+   credits. */
+void startend_run_endgame(void);
 /* The party fused Lord Chaos: the final explosions, the texts of square (0, 0), then the endgame. */
 void startend_run_fuse_sequence(void);
 /* The endgame sensor: waits delay seconds, then the won endgame. CSB: the ending animation (ENDA.DAT) at once. */

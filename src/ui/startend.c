@@ -102,6 +102,24 @@ static bool wait_for_input(void)
     return true;
 }
 
+/* The credits screen until a key or a button is pressed. */
+static void show_credits(void)
+{
+    startend_draw_credits();
+    uint16_t credits_colors[PALETTE_COLORS];
+    tables_get_palette(TABLES_PALETTE_CREDITS, credits_colors);
+    ui_set_screen_palette(credits_colors);
+    wait_for_input();
+}
+
+/* The credits, then the entrance instead of quitting (deliberate deviation). */
+static void end_with_credits(void)
+{
+    g_game_screen_shown = false;
+    show_credits();
+    g_return_to_entrance = true;
+}
+
 /* The game asks before QUIT when neither a save nor a load is recent. Returns true to quit. */
 static bool confirm_quit(void)
 {
@@ -115,6 +133,13 @@ static bool confirm_quit(void)
     return dialog_get_choice(2) != QUIT_CHOICE_CANCEL;
 }
 
+/* The player quits the game: the credits without the party end. */
+static void quit_to_credits(void)
+{
+    command_set_only_mouse_input(-1);
+    end_with_credits();
+}
+
 /* QUIT of a save dialog: after the quit question the game ends without a save. Returns false when the player
    cancels. */
 static bool quit_game(void)
@@ -122,7 +147,7 @@ static bool quit_game(void)
     if (!confirm_quit())
         return false;
     savegame_forget();
-    startend_run_endgame(false);
+    quit_to_credits();
     return true;
 }
 
@@ -231,7 +256,7 @@ static void save_game_csb(void)
     int16_t choice = dialog_get_choice(3);
     int saved = choice == SAVE_CHOICE_SAVE || choice == SAVE_CHOICE_QUIT ? save_with_dialog(0) : 0;
     if (saved && choice == SAVE_CHOICE_QUIT) {
-        startend_run_endgame(false);
+        quit_to_credits();
         return;
     }
     if (saved)
@@ -543,16 +568,6 @@ void startend_draw_credits(void)
     ui_blit_graphic(&screen, GFX_CREDITS, ZONE_SCREEN, COLOR_NONE);
 }
 
-/* The credits screen until a key or a button is pressed. */
-static void show_credits(void)
-{
-    startend_draw_credits();
-    uint16_t credits_colors[PALETTE_COLORS];
-    tables_get_palette(TABLES_PALETTE_CREDITS, credits_colors);
-    ui_set_screen_palette(credits_colors);
-    wait_for_input();
-}
-
 /* The end of the party: the end music, the death scream or the champion parade, THE END, and RESTART THIS GAME
    when a saved game exists. Returns true when the saved game is loaded. */
 static bool show_party_end(void)
@@ -575,14 +590,12 @@ static bool show_party_end(void)
     return wait_for_restart();
 }
 
-void startend_run_endgame(bool party_dead)
+void startend_run_endgame(void)
 {
     command_set_only_mouse_input(-1);
-    if (party_dead && show_party_end())
+    if (show_party_end())
         return;
-    g_game_screen_shown = false;
-    show_credits();
-    g_return_to_entrance = true;
+    end_with_credits();
 }
 
 /* One game tick with the view and the sounds. */
@@ -680,7 +693,7 @@ void startend_run_fuse_sequence(void)
     show_fuse_explosions(EXPLOSION_HARM_NON_MATERIAL, x, y);
     frame_wait_count(FUSE_END_FRAMES);
     savegame_forget();
-    startend_run_endgame(true);
+    startend_run_endgame();
 }
 
 /* CSB won game: the ending animation, then the CSB screen after a key or a click (the original stays on the last frame). */
@@ -701,5 +714,5 @@ void startend_run_endgame_sensor(uint16_t delay)
         return;
     }
     frame_wait_count(delay * SENSOR_DELAY_FRAMES);
-    startend_run_endgame(true);
+    startend_run_endgame();
 }

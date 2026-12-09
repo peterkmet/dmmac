@@ -39,7 +39,7 @@ def lib():
         ("rec_thing_next", u16, [u16]), ("map_set_current_map", None, [c16]), ("dungeon_map_count", c16, []),
         ("savegame_load_from", ctypes.c_int, [ctypes.c_char_p, ctypes.c_char_p, ctypes.c_void_p]), ("savegame_save", ctypes.c_bool, [ctypes.c_char_p]),
         ("event_process_wall", None, [ctypes.POINTER(TimelineEvent)]), ("kaos_s16", c16, [u32]),
-        ("startend_run_endgame", None, [ctypes.c_bool]), ("startend_set_save_dir", None, [ctypes.c_char_p]),
+        ("startend_run_endgame", None, []), ("startend_set_save_dir", None, [ctypes.c_char_p]),
         ("command_process_click", None, [c16, c16, c16]), ("command_process_key", None, [u16]),
         ("anim_play", ctypes.c_bool, [ctypes.c_char_p]), ("startend_run_endgame_sensor", None, [u16]),
         ("audio_mix", None, [ctypes.POINTER(c16), ctypes.c_int]), ("audio_stop_all", None, []),
@@ -459,7 +459,7 @@ def test_death_shows_restart_only_and_restart_loads_the_save(lib, tmp_path, rese
 
     hook = HOOK(frame)
     ctypes.c_void_p.in_dll(lib, "g_frame_hook").value = ctypes.cast(hook, ctypes.c_void_p).value
-    lib.startend_run_endgame(1)
+    lib.startend_run_endgame()
     ctypes.c_void_p.in_dll(lib, "g_frame_hook").value = None
     assert value(lib, "g_quit_requested").value == 0 and value(lib, "g_return_to_entrance").value == 0
     assert value(lib, "g_game_time", u32).value == saved_time
