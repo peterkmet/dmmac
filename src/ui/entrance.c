@@ -23,7 +23,7 @@
 #include <string.h>
 
 /* Sizes in pixels, times in frames. */
-#define SIDE_COUNT     2 /* the two doors, the two sound channels */
+#define SIDE_COUNT     2 /* the two doors */
 #define BUTTON_HEIGHT  13
 #define BUTTON_FRAMES  20
 #define DOOR_STEP      2
@@ -32,6 +32,9 @@
 #define CREDITS_FRAMES 1800 /* 36 seconds */
 
 int16_t g_entrance_choice = ENTRANCE_WAITING;
+
+/* The button and door sounds play at full volume on both sides. */
+static const uint8_t full_volumes[SOUND_SIDE_COUNT] = {SOUND_MAX_VOLUME, SOUND_MAX_VOLUME};
 
 /* The entrance graphic, the view behind the doors (or nothing for NULL), and each door moved apart by
    opened pixels. Returns true while a part of a door shows. */
@@ -97,7 +100,6 @@ void entrance_draw(void)
 
 void entrance_press_button(bool resume)
 {
-    static const uint8_t volumes[SIDE_COUNT] = {SOUND_MAX_VOLUME, SOUND_MAX_VOLUME};
     const Bitmap *bm = gfx_get_bitmap(GFX_ENTRANCE_BUTTONS);
     Bitmap screen = video_get_screen();
     ZoneClip placed;
@@ -107,13 +109,12 @@ void entrance_press_button(bool resume)
                               &(ZoneItem){bm->w, BUTTON_HEIGHT, 0, 0}, &placed))
         draw_blit(&(BlitSource){bm, placed.source_x, placed.source_y + (resume ? BUTTON_HEIGHT : 0), COLOR_NONE, 0},
                   &screen, &placed.box);
-    audio_play_sample(SOUND_SWITCH, volumes);
+    audio_play_sample(SOUND_SWITCH, full_volumes);
     frame_wait_count(BUTTON_FRAMES);
 }
 
 void entrance_open_doors(void)
 {
-    static const uint8_t volumes[SIDE_COUNT] = {SOUND_MAX_VOLUME, SOUND_MAX_VOLUME};
     static uint8_t view_px[SCREEN_W * SCREEN_H];
     char path[PATH_SIZE];
     Box box;
@@ -128,7 +129,7 @@ void entrance_open_doors(void)
     set_entrance_palette();
     for (int16_t opened = 0, frames = 0; show_doors(&view, opened) && !g_quit_requested; opened += DOOR_STEP) {
         if (frames % SOUND_FRAMES == 0)
-            audio_play_sample(SOUND_ENTRANCE_DOOR, volumes);
+            audio_play_sample(SOUND_ENTRANCE_DOOR, full_volumes);
         for (int16_t f = 0; f < STEP_FRAMES && frame_wait(); f++, frames++)
             ;
     }
