@@ -127,7 +127,7 @@ The name entry (`champion_start_rename` … `champion_rename_ok`) clears the nam
 
 `champion_poison(index, attack)` gives raw damage `max(1, attack / 64)` and, when `attack - 1` is not 0, adds event 75 at time + 36 with `attack - 1`. `champion_unpoison` deletes the poison events of the champion.
 
-`champion_fall_damage(use_rope)` is the pit fall: `champion_damage_all(20, legs | feet, ATTACK_SELF)` and sound 7. With a rope, each living champion loses `load × 25 / max_load + 1` stamina instead.
+`champion_fall_into_pit` is the pit fall: `champion_damage_all(20, legs | feet, ATTACK_SELF)` and sound 7. With a rope, `champion_climb_down_rope`: each living champion loses `load × 25 / max_load + 1` stamina instead.
 
 ## Death
 

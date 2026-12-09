@@ -1075,15 +1075,16 @@ void champion_decrement_stamina(int16_t champion_index, int16_t decrement)
     c->attributes |= CHAMPION_ATTR_STATISTICS | CHAMPION_ATTR_LOAD;
 }
 
-void champion_fall_damage(bool use_rope)
+void champion_fall_into_pit(void)
 {
     if (!g_party_champion_count)
         return;
-    if (!use_rope) {
-        if (champion_damage_all(PIT_ATTACK, WOUND_LEGS | WOUND_FEET, ATTACK_SELF))
-            sound_request_play(SOUND_SCREAM, (Location){g_party_map_x, g_party_map_y}, SOUND_MODE_NOW, 0);
-        return;
-    }
+    if (champion_damage_all(PIT_ATTACK, WOUND_LEGS | WOUND_FEET, ATTACK_SELF))
+        sound_request_play(SOUND_SCREAM, (Location){g_party_map_x, g_party_map_y}, SOUND_MODE_NOW, 0);
+}
+
+void champion_climb_down_rope(void)
+{
     for (uint16_t i = 0; i < g_party_champion_count; i++) {
         Champion *c = &g_champions[i];
         if (c->current_health)

@@ -250,8 +250,10 @@ void champion_unpoison(int16_t champion_index);
 int16_t champion_damage_all(int16_t attack, uint16_t allowed_wounds, int16_t attack_type);
 /* Stamina below 0 becomes damage (half the deficit). */
 void champion_decrement_stamina(int16_t champion_index, int16_t decrement);
-/* The party falls into a pit. With a rope it loses stamina instead. */
-void champion_fall_damage(bool use_rope);
+/* The party falls into a pit: damage to legs and feet, and a scream. */
+void champion_fall_into_pit(void);
+/* The party climbs down a pit with a rope: each living champion loses stamina by its load. */
+void champion_climb_down_rope(void);
 
 /* The main loop calls this every 64 ticks (16 while the party sleeps). */
 void champion_apply_time_effects(void);

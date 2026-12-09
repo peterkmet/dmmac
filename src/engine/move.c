@@ -211,7 +211,10 @@ static bool follow_square_chain(Walk *w)
             if (w->mover == MOVER_PARTY) {
                 g_party_map_x = d->x;
                 g_party_map_y = d->y;
-                champion_fall_damage(w->uses_rope);
+                if (w->uses_rope)
+                    champion_climb_down_rope();
+                else
+                    champion_fall_into_pit();
                 w->uses_rope = false;
             } else if (w->mover == MOVER_GROUP &&
                        group_is_killed_by_fall(w->thing, w->source, (Position){d->map, d->x, d->y}, &w->drops)) {
