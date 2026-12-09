@@ -52,7 +52,7 @@ static void get_viewport_origin(int16_t *x, int16_t *y)
     *y = tables_get_viewport_y();
 }
 
-/* A screen point inside box b where the table gives command, or 0. */
+/* A screen point inside box b where the table gives command; false when there is none. */
 static bool find_in_box(int16_t table, int16_t command, Box b, int16_t *x, int16_t *y)
 {
     int16_t cx = b.x + b.w / 2;
@@ -140,8 +140,8 @@ static bool parse_champion_arg(const char *request, int16_t *champion)
     return true;
 }
 
-/* The reason why a movement cannot start (an open inventory), or NULL. */
-static const char *need_movement_input(void)
+/* The reason why an input in the dungeon view cannot start (an open inventory), or NULL. */
+static const char *need_closed_inventory(void)
 {
     if (g_session.inventory_champion_index >= 0)
         return "close the inventory first (close_inventory)";
@@ -149,9 +149,9 @@ static const char *need_movement_input(void)
 }
 
 /* Presses the movement key unless the inventory blocks it; returns the reason or NULL. */
-static const char *parse_movement(uint16_t key)
+static const char *press_movement_key(uint16_t key)
 {
-    const char *error = need_movement_input();
+    const char *error = need_closed_inventory();
     if (!error)
         press_key(key);
     return error;
@@ -161,13 +161,13 @@ static const char *parse_movement(uint16_t key)
 static const char *give_step(uint16_t key, int16_t forward, int16_t right)
 {
     turn_set_step(forward, right);
-    return parse_movement(key);
+    return press_movement_key(key);
 }
 
 static const char *give_rotation(uint16_t key, int16_t rotation)
 {
     turn_set_rotation(rotation);
-    return parse_movement(key);
+    return press_movement_key(key);
 }
 
 static const char *step_forward(const char *args)
@@ -206,8 +206,9 @@ static const char *click_wall_ahead(const char *args)
 {
     (void)args;
     const Box *b = &view_get_result()->clickable_boxes[VIEW_CLICK_BOX_WALL];
-    if (g_session.inventory_champion_index >= 0)
-        return "close the inventory first (close_inventory)";
+    const char *error = need_closed_inventory();
+    if (error)
+        return error;
     if (b->x == -1)
         return "nothing to click on the wall ahead";
     click_view_box(b);
@@ -218,8 +219,9 @@ static const char *click_wall_ahead(const char *args)
 static const char *take_object(const char *args)
 {
     int64_t cell = request_get_int(args, "cell", -1);
-    if (g_session.inventory_champion_index >= 0)
-        return "close the inventory first (close_inventory)";
+    const char *error = need_closed_inventory();
+    if (error)
+        return error;
     if (cell < 0 || cell > VIEW_CLICK_BOX_ALCOVE)
         return "cell must be 0-4 (see get_view piles)";
     if (!g_leader_empty_handed)
@@ -237,8 +239,9 @@ static const char *drop_object(const char *args)
     int64_t cell = request_get_int(args, "cell", 0);
     Box b;
     const ViewResult *view = view_get_result();
-    if (g_session.inventory_champion_index >= 0)
-        return "close the inventory first (close_inventory)";
+    const char *error = need_closed_inventory();
+    if (error)
+        return error;
     if (g_leader_empty_handed)
         return "the leader hand is empty";
     if (cell == VIEW_CLICK_BOX_ALCOVE) {
