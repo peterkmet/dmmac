@@ -822,6 +822,39 @@ static void piles_json(Json *j)
     json_close(j, ']');
 }
 
+/* One square of the view: its place and element, the door, and the wall faces or the floor ornament and things. */
+static void seen_square_json(Json *j, int16_t depth, int16_t side)
+{
+    int16_t x, y;
+    locate_view_square(depth, side, &x, &y);
+    uint8_t square = lookup_party_square(x, y);
+    SquareLook look = get_square_look(square);
+    json_open(j, '{');
+    json_key_int(j, "depth", depth);
+    json_key_str(j, "side", side_names[side + 1]);
+    json_key_int(j, "x", x);
+    json_key_int(j, "y", y);
+    json_key_str(j, "element", look_names[look]);
+    if (in_party_map(x, y)) {
+        if (rec_square_type(square) == SQUARE_DOOR) {
+            uint16_t door = map_get_first_thing_at((Position){g_party_map_index, x, y});
+            json_key_str(j, "door", get_door_state_name(rec_door_state(square)));
+            if (THING_TYPE(door) == THING_DOOR && door != THING_ENDOFLIST)
+                json_key_bool(j, "button", rec_door_has_button(door));
+        }
+        if (look == LOOK_WALL) {
+            wall_faces_json(j, depth, side, x, y);
+        } else {
+            if (depth >= 1)
+                floor_ornament_json(j, x, y);
+            write_square_things(j, x, y);
+        }
+    } else if (look == LOOK_WALL) {
+        wall_faces_json(j, depth, side, x, y); /* a border wall outside the map can show a random ornament */
+    }
+    json_close(j, '}');
+}
+
 void state_write_view(Json *j)
 {
     const ViewResult *view = view_get_result();
@@ -831,38 +864,9 @@ void state_write_view(Json *j)
     json_key(j, "squares");
     json_open(j, '[');
     for (int16_t depth = 0; depth < visible_depths(); depth++)
-        for (int16_t side = -1; side <= 1; side++) {
-            int16_t x, y;
-            if (!side_seen(depth, side))
-                continue;
-            locate_view_square(depth, side, &x, &y);
-            uint8_t square = lookup_party_square(x, y);
-            SquareLook look = get_square_look(square);
-            json_open(j, '{');
-            json_key_int(j, "depth", depth);
-            json_key_str(j, "side", side_names[side + 1]);
-            json_key_int(j, "x", x);
-            json_key_int(j, "y", y);
-            json_key_str(j, "element", look_names[look]);
-            if (in_party_map(x, y)) {
-                if (rec_square_type(square) == SQUARE_DOOR) {
-                    uint16_t door = map_get_first_thing_at((Position){g_party_map_index, x, y});
-                    json_key_str(j, "door", get_door_state_name(rec_door_state(square)));
-                    if (THING_TYPE(door) == THING_DOOR && door != THING_ENDOFLIST)
-                        json_key_bool(j, "button", rec_door_has_button(door));
-                }
-                if (look == LOOK_WALL) {
-                    wall_faces_json(j, depth, side, x, y);
-                } else {
-                    if (depth >= 1)
-                        floor_ornament_json(j, x, y);
-                    write_square_things(j, x, y);
-                }
-            } else if (look == LOOK_WALL) {
-                wall_faces_json(j, depth, side, x, y); /* a border wall outside the map can show a random ornament */
-            }
-            json_close(j, '}');
-        }
+        for (int16_t side = -1; side <= 1; side++)
+            if (side_seen(depth, side))
+                seen_square_json(j, depth, side);
     json_close(j, ']');
     piles_json(j);
     json_key_bool(j, "wall_ahead_clickable", view->clickable_boxes[VIEW_CLICK_BOX_WALL].x != -1);
