@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #include "control.h"
+#include "bytes.h"
 #include "file.h"
 #include "dungeon.h"
 #include "savegame.h"
@@ -43,6 +44,27 @@ static void write_part(Json *reply, const char *key, void (*part)(Json *))
 
 /* Requests. */
 
+/* Answers with the whole state. */
+static void handle_get_state(const char *request, Json *reply)
+{
+    (void)request;
+    write_part(reply, "state", state_write_state);
+}
+
+/* Answers with the dungeon view. */
+static void handle_get_view(const char *request, Json *reply)
+{
+    (void)request;
+    write_part(reply, "view", state_write_view);
+}
+
+/* Answers with the map. */
+static void handle_get_map(const char *request, Json *reply)
+{
+    (void)request;
+    write_part(reply, "map", state_write_map);
+}
+
 /* Gives the input of one action and starts its turn; a refused action is answered at once. */
 static void handle_act(const char *request, Json *reply)
 {
@@ -72,8 +94,9 @@ static void handle_act_many(const char *request, Json *reply)
 }
 
 /* Loads the save file of the adventure (DMGAME.DAT or CSBGAME.DAT) from the save directory, as RESUME does, and answers with the state. */
-static void handle_load(Json *reply)
+static void handle_load(const char *request, Json *reply)
 {
+    (void)request;
     SavegameResult result = savegame_load(startend_save_dir());
     if (result == SAVEGAME_MISSING) {
         write_error(reply, "no saved game (use save first)");
@@ -89,8 +112,9 @@ static void handle_load(Json *reply)
 }
 
 /* Starts a new game on the start square, as ENTER at the entrance does, and answers with the state. */
-static void handle_new_game(Json *reply)
+static void handle_new_game(const char *request, Json *reply)
 {
+    (void)request;
     if (!gameloop_start_new_game(gameloop_get_data_dir())) {
         write_error(reply, "cannot start the new game");
         return;
@@ -100,17 +124,18 @@ static void handle_new_game(Json *reply)
 }
 
 /* Writes the save file of the adventure, as the SAVE button does. */
-static void handle_save(Json *reply)
+static void handle_save(const char *request, Json *reply)
 {
+    (void)request;
     const char *reason;
     int saved = startend_save_current_game(0, &reason);
-    if (!saved)
+    if (!saved) {
         write_error(reply, reason ? reason : "cannot write the save file");
-    else {
-        if (saved == SAVED_NEW_ADVENTURE)
-            gameloop_start_loaded_game();
-        json_raw(reply, "{\"ok\":true}");
+        return;
     }
+    if (saved == SAVED_NEW_ADVENTURE)
+        gameloop_start_loaded_game();
+    json_raw(reply, "{\"ok\":true}");
 }
 
 /* Starts a turn of the given ticks without an action; it ends early on news. */
@@ -142,7 +167,26 @@ static void handle_screenshot(const char *request, Json *reply)
     }
 }
 
-/* Answers one request by its cmd; a game must run for every cmd but load and new_game. */
+/* The request commands: a game must run for every cmd but load and new_game; a game over refuses the moves. */
+static const struct {
+    const char *name;
+    bool needs_game;
+    bool refused_on_game_over;
+    void (*handle)(const char *request, Json *reply);
+} commands[] = {
+    {"load",       false, false, handle_load      },
+    {"new_game",   false, false, handle_new_game  },
+    {"get_state",  true,  false, handle_get_state },
+    {"get_view",   true,  false, handle_get_view  },
+    {"get_map",    true,  false, handle_get_map   },
+    {"save",       true,  true,  handle_save      },
+    {"act",        true,  true,  handle_act       },
+    {"act_many",   true,  true,  handle_act_many  },
+    {"wait",       true,  true,  handle_wait      },
+    {"screenshot", true,  false, handle_screenshot},
+};
+
+/* Answers one request by its cmd; an unknown cmd also needs a running game. */
 static void handle_request(const char *request, Json *reply)
 {
     char cmd[CMD_SIZE];
@@ -150,40 +194,18 @@ static void handle_request(const char *request, Json *reply)
         write_error(reply, "missing cmd");
         return;
     }
-    if (!strcmp(cmd, "load")) {
-        handle_load(reply);
-        return;
-    }
-    if (!strcmp(cmd, "new_game")) {
-        handle_new_game(reply);
-        return;
-    }
-    if (!g_dungeon_maps || load_failed) {
+    int i = 0;
+    while (i < ARRAY_COUNT(commands) && strcmp(cmd, commands[i].name))
+        i++;
+    bool known = i < ARRAY_COUNT(commands);
+    if ((!known || commands[i].needs_game) && (!g_dungeon_maps || load_failed))
         write_error(reply, "no game is running: use load or new_game");
-        return;
-    }
-    if (!strcmp(cmd, "get_state")) {
-        write_part(reply, "state", state_write_state);
-    } else if (!strcmp(cmd, "get_view")) {
-        write_part(reply, "view", state_write_view);
-    } else if (!strcmp(cmd, "get_map")) {
-        write_part(reply, "map", state_write_map);
-    } else if (turn_is_game_over() &&
-               (!strcmp(cmd, "act") || !strcmp(cmd, "act_many") || !strcmp(cmd, "wait") || !strcmp(cmd, "save"))) {
-        write_error(reply, "game over");
-    } else if (!strcmp(cmd, "save")) {
-        handle_save(reply);
-    } else if (!strcmp(cmd, "act")) {
-        handle_act(request, reply);
-    } else if (!strcmp(cmd, "act_many")) {
-        handle_act_many(request, reply);
-    } else if (!strcmp(cmd, "wait")) {
-        handle_wait(request, reply);
-    } else if (!strcmp(cmd, "screenshot")) {
-        handle_screenshot(request, reply);
-    } else {
+    else if (!known)
         write_error(reply, "unknown cmd");
-    }
+    else if (commands[i].refused_on_game_over && turn_is_game_over())
+        write_error(reply, "game over");
+    else
+        commands[i].handle(request, reply);
 }
 
 /* Setup */
