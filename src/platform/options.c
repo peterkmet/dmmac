@@ -70,6 +70,17 @@ static bool read_number(const char *text, int64_t max, int64_t *number)
     return true;
 }
 
+/* Writes a found index into the field; false with the error line for -1 (a name that is not in the list). */
+static bool write_found_index(unsigned char *target, int16_t index, const char *error)
+{
+    if (index < 0) {
+        (void)fprintf(stderr, "%s\n", error);
+        return false;
+    }
+    memcpy(target, &index, sizeof index);
+    return true;
+}
+
 /* Writes the value text of one option into its field; false with an error line for a bad value. */
 static bool write_value(const Option *option, const char *text, Options *options)
 {
@@ -94,21 +105,9 @@ static bool write_value(const Option *option, const char *text, Options *options
         memcpy(target, &small, sizeof small);
         return true;
     case VALUE_MODE:
-        small = find_mode(text);
-        if (small < 0) {
-            (void)fprintf(stderr, "--mode must be vanilla, advanced, or turnbased\n");
-            return false;
-        }
-        memcpy(target, &small, sizeof small);
-        return true;
+        return write_found_index(target, find_mode(text), "--mode must be vanilla, advanced, or turnbased");
     default: /* VALUE_ADVENTURE */
-        small = adventure_find(text);
-        if (small < 0) {
-            (void)fprintf(stderr, "--adventure must be dm or csb\n");
-            return false;
-        }
-        memcpy(target, &small, sizeof small);
-        return true;
+        return write_found_index(target, adventure_find(text), "--adventure must be dm or csb");
     }
 }
 
