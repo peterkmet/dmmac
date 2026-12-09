@@ -844,6 +844,63 @@ static void process_other_command(int16_t command)
     }
 }
 
+/* An inventory command: closes the inventory or toggles the inventory of a champion; no effect while a
+   candidate is shown. */
+static void process_inventory_command(int16_t command)
+{
+    int16_t index = command - COMMAND_TOGGLE_INVENTORY_FIRST;
+    if (g_session.candidate_champion_index >= 0)
+        return;
+    if (command == COMMAND_CLOSE_INVENTORY)
+        command_close_inventory();
+    else if (index < g_party_champion_count)
+        command_toggle_inventory(index);
+}
+
+/* A command without a champion, slot or step in its number: a button release or a click in one area of the
+   screen; the rest goes to process_other_command. */
+static void process_single_command(int16_t command, int16_t x, int16_t y)
+{
+    switch (command) {
+    case COMMAND_LEFT_RELEASE:
+        process_left_release();
+        break;
+    case COMMAND_RIGHT_RELEASE:
+        dragged_icon_cell = -1;
+        break;
+    case COMMAND_TOGGLE_INVENTORY_LEADER:
+        if (g_leader_index != -1)
+            command_toggle_inventory(g_leader_index);
+        break;
+    case COMMAND_CLICK_SPELL_AREA:
+        if (g_session.candidate_champion_index < 0 && g_magic_caster_champion_index != -1)
+            click_in_spell_area(x, y);
+        break;
+    case COMMAND_CLICK_ACTION_AREA:
+        if (g_session.candidate_champion_index < 0)
+            click_in_action_area(x, y);
+        break;
+    case COMMAND_CLICK_MOUTH:
+        command_click_on_mouth();
+        break;
+    case COMMAND_CLICK_EYE:
+        click_on_eye();
+        break;
+    case COMMAND_CLICK_DUNGEON_VIEW:
+        click_in_dungeon_view(x - tables_get_viewport_x(), y - tables_get_viewport_y());
+        break;
+    case COMMAND_CLICK_PANEL:
+        if (g_session.candidate_champion_index >= 0)
+            click_in_candidate_panel(x, y);
+        else
+            panel_click_in_chest(x, y);
+        break;
+    default:
+        process_other_command(command);
+        break;
+    }
+}
+
 bool command_process_queue(void)
 {
     if (!queue_count)
@@ -856,51 +913,22 @@ bool command_process_queue(void)
         return false;
     queue_first = (queue_first + 1) % QUEUE_SIZE;
     queue_count--;
-    if (command == COMMAND_LEFT_RELEASE)
-        process_left_release();
-    else if (command >= COMMAND_TURN_LEFT && command <= COMMAND_MOVE_LEFT)
+    if (command >= COMMAND_TURN_LEFT && command <= COMMAND_MOVE_LEFT) {
         step_or_turn(command);
-    else if (command >= COMMAND_CLICK_STATUS_BOX_FIRST &&
-             command < COMMAND_CLICK_STATUS_BOX_FIRST + CHAMPION_MAX_COUNT) {
-        if (command - COMMAND_CLICK_STATUS_BOX_FIRST < g_party_champion_count && g_session.candidate_champion_index < 0)
-            click_in_status_box(command - COMMAND_CLICK_STATUS_BOX_FIRST, x, y);
+    } else if (command >= COMMAND_CLICK_STATUS_BOX_FIRST &&
+               command < COMMAND_CLICK_STATUS_BOX_FIRST + CHAMPION_MAX_COUNT) {
+        int16_t index = command - COMMAND_CLICK_STATUS_BOX_FIRST;
+        if (index < g_party_champion_count && g_session.candidate_champion_index < 0)
+            click_in_status_box(index, x, y);
     } else if (command >= COMMAND_CLICK_CHAMPION_ICON_FIRST && command <= COMMAND_CLICK_CHAMPION_ICON_LAST) {
         click_on_champion_icon(command - COMMAND_CLICK_CHAMPION_ICON_FIRST);
-    } else if (command == COMMAND_RIGHT_RELEASE) {
-        dragged_icon_cell = -1;
     } else if (command >= COMMAND_CLICK_SLOT_BOX_FIRST && command <= COMMAND_CLICK_SLOT_BOX_LAST) {
         if (g_leader_index != -1)
             inventory_click_on_slot_box(command - COMMAND_CLICK_SLOT_BOX_FIRST);
     } else if (command >= COMMAND_TOGGLE_INVENTORY_FIRST && command <= COMMAND_CLOSE_INVENTORY) {
-        int16_t index = command - COMMAND_TOGGLE_INVENTORY_FIRST;
-        if (g_session.candidate_champion_index < 0) {
-            if (command == COMMAND_CLOSE_INVENTORY)
-                command_close_inventory();
-            else if (index < g_party_champion_count)
-                command_toggle_inventory(index);
-        }
-    } else if (command == COMMAND_TOGGLE_INVENTORY_LEADER) {
-        if (g_leader_index != -1)
-            command_toggle_inventory(g_leader_index);
-    } else if (command == COMMAND_CLICK_SPELL_AREA) {
-        if (g_session.candidate_champion_index < 0 && g_magic_caster_champion_index != -1)
-            click_in_spell_area(x, y);
-    } else if (command == COMMAND_CLICK_ACTION_AREA) {
-        if (g_session.candidate_champion_index < 0)
-            click_in_action_area(x, y);
-    } else if (command == COMMAND_CLICK_MOUTH) {
-        command_click_on_mouth();
-    } else if (command == COMMAND_CLICK_EYE) {
-        click_on_eye();
-    } else if (command == COMMAND_CLICK_DUNGEON_VIEW) {
-        click_in_dungeon_view(x - tables_get_viewport_x(), y - tables_get_viewport_y());
-    } else if (command == COMMAND_CLICK_PANEL) {
-        if (g_session.candidate_champion_index >= 0)
-            click_in_candidate_panel(x, y);
-        else
-            panel_click_in_chest(x, y);
+        process_inventory_command(command);
     } else {
-        process_other_command(command);
+        process_single_command(command, x, y);
     }
     return true;
 }
