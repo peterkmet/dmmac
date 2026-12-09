@@ -262,6 +262,22 @@ this document names.
 4. No machine path in a test (`/Users/`, `/private/tmp/`).
 5. Each test module loads its own copy of the library (`dmtest.lib`); no test compiles the library.
 
+## 12. Taste
+
+A function reads from top to bottom; its shape follows the game rule it implements. The review checks:
+[review only]
+
+1. An early return or `continue` handles a special case; the main path is not nested.
+2. A table or a data structure replaces a chain of conditions when it removes special cases.
+3. No flag parameter that switches a function between two behaviors; two functions, or a value the caller
+   passes.
+4. One rule in one place: no repeated logic, no branch that repeats another branch.
+5. No check of a state that cannot occur. An invariant that a tool cannot see is named in a `NOLINT` reason.
+6. A helper function names a game concept or a step of the rule; no helper only to cut lines.
+7. The cognitive complexity of a function is at most 25 (`make tidy`). [tidy]
+8. A rewrite keeps the game rules: the same results, the same calls of the random generator in the same
+   order, the same events.
+
 ## Format
 
 `.clang-format` in the repository root is the format; `make format` runs `clang-format -i` over `src/`
