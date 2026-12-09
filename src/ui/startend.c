@@ -115,6 +115,17 @@ static bool confirm_quit(void)
     return dialog_get_choice(2) != QUIT_CHOICE_CANCEL;
 }
 
+/* QUIT of a save dialog: after the quit question the game ends without a save. Returns false when the player
+   cancels. */
+static bool quit_game(void)
+{
+    if (!confirm_quit())
+        return false;
+    savegame_forget();
+    startend_run_endgame(false);
+    return true;
+}
+
 /* The save slots, the slot list and the current slot exist only in the advanced mode. */
 static bool has_slots(void)
 {
@@ -198,6 +209,16 @@ static int save_with_dialog(int16_t slot)
     return saved;
 }
 
+/* CSB after a save that goes on: a save in the prison starts the new adventure; GAME SAVED with the advanced
+   features. */
+static void continue_after_csb_save(int saved)
+{
+    if (saved == SAVED_NEW_ADVENTURE)
+        gameloop_start_loaded_game();
+    if (g_advanced_features)
+        advanced_print_message("GAME SAVED");
+}
+
 /* CSB save dialog: SAVE AND PLAY saves and goes on, SAVE AND QUIT saves and ends the game. The dialog
    closes after a save; CSB has no quit without a save. */
 static void save_game_csb(void)
@@ -208,17 +229,13 @@ static void save_game_csb(void)
         {gfx_get_string(TEXT_CANCEL), gfx_get_string(TEXT_SAVE), gfx_get_string(TEXT_QUIT)}
     });
     int16_t choice = dialog_get_choice(3);
-    if (choice == SAVE_CHOICE_SAVE || choice == SAVE_CHOICE_QUIT) {
-        int saved = save_with_dialog(0);
-        if (saved && choice == SAVE_CHOICE_QUIT) {
-            startend_run_endgame(false);
-            return;
-        }
-        if (saved == SAVED_NEW_ADVENTURE)
-            gameloop_start_loaded_game();
-        if (saved && g_advanced_features)
-            advanced_print_message("GAME SAVED");
+    int saved = choice == SAVE_CHOICE_SAVE || choice == SAVE_CHOICE_QUIT ? save_with_dialog(0) : 0;
+    if (saved && choice == SAVE_CHOICE_QUIT) {
+        startend_run_endgame(false);
+        return;
     }
+    if (saved)
+        continue_after_csb_save(saved);
     command_unfreeze_game();
 }
 
@@ -247,10 +264,7 @@ static bool save_from_list(const char **message)
             *message = "GAME SAVED";
         return false;
     }
-    if (saved == SAVED_NEW_ADVENTURE)
-        gameloop_start_loaded_game();
-    if (g_advanced_features)
-        advanced_print_message("GAME SAVED");
+    continue_after_csb_save(saved);
     return true;
 }
 
@@ -295,11 +309,9 @@ static void save_game_advanced(void)
             continue;
         }
         if (choice == ADVANCED_CHOICE_QUIT) {
-            if (!confirm_quit())
-                continue;
-            savegame_forget();
-            startend_run_endgame(false);
-            return;
+            if (quit_game())
+                return;
+            continue;
         }
         break;
     }
@@ -331,11 +343,9 @@ void startend_save_game(void)
             continue;
         }
         if (choice == SAVE_CHOICE_QUIT) {
-            if (!confirm_quit())
-                continue;
-            savegame_forget();
-            startend_run_endgame(false);
-            return;
+            if (quit_game())
+                return;
+            continue;
         }
         break;
     }
@@ -397,12 +407,6 @@ static void endgame_print_text(int x, int y, uint8_t color, const char *text)
     text_draw_screen(x, y, color, ENDGAME_TEXT_BACKGROUND, s);
 }
 
-/* Writes a box into an entry of the endgame mouse table: x1, x2, y1, y2 as big-endian words. */
-static void set_endgame_click_box(int16_t entry_index, const Box *b)
-{
-    tables_set_mouse_input_box(TABLES_MOUSE_ENDGAME, entry_index, b);
-}
-
 /* A framed button with a text; its box becomes the click box of the endgame mouse table entry. */
 static void endgame_draw_button(int16_t zone, const char *text, int16_t entry_index)
 {
@@ -423,7 +427,7 @@ static void endgame_draw_button(int16_t zone, const char *text, int16_t entry_in
     draw_fill(&screen, &outer, COLOR_DARK_GRAY);
     draw_fill(&screen, &inner, COLOR_BLACK);
     ui_print_zone(&screen, zone, COLOR_CYAN, COLOR_BLACK, text);
-    set_endgame_click_box(entry_index, &inner);
+    tables_set_mouse_input_box(TABLES_MOUSE_ENDGAME, entry_index, &inner);
 }
 
 /* The base skill levels above 1 of a champion, one line each below the name. */
@@ -472,19 +476,12 @@ static void show_champion_parade(void)
     ui_set_screen_palette(NULL);
 }
 
-/* The outer or the inner box of the CSB endgame button. */
-static Box get_csb_box(bool inner)
-{
-    Box r = tables_get_csb_restart_box(inner);
-    return (Box){r.x, r.y, r.w, r.h};
-}
-
 /* CSB: RESTART THIS GAME in its fixed boxes. The click box is in the endgame mouse table. */
 static void csb_draw_restart_button(void)
 {
     Bitmap screen = video_get_screen();
-    Box outer = get_csb_box(false);
-    Box inner = get_csb_box(true);
+    Box outer = tables_get_csb_restart_box(false);
+    Box inner = tables_get_csb_restart_box(true);
     draw_fill(&screen, &outer, COLOR_DARK_GRAY);
     draw_fill(&screen, &inner, COLOR_BLACK);
     text_draw_screen(RESTART_TEXT_X, RESTART_TEXT_Y, COLOR_CYAN, COLOR_BLACK, gfx_get_string(TEXT_RESTART_THIS_GAME));
@@ -556,29 +553,34 @@ static void show_credits(void)
     wait_for_input();
 }
 
-void startend_run_endgame(bool party_dead)
+/* The end of the party: the end music, the death scream or the champion parade, THE END, and RESTART THIS GAME
+   when a saved game exists. Returns true when the saved game is loaded. */
+static bool show_party_end(void)
 {
-    command_set_only_mouse_input(-1);
-    if (party_dead)
-        music_play_end(g_session.won);
-    if (party_dead && !g_session.won) {
+    music_play_end(g_session.won);
+    if (!g_session.won) {
         sound_request_play(SOUND_SCREAM, (Location){g_party_map_x, g_party_map_y}, SOUND_MODE_NOW, 0);
         frame_wait_count(DEATH_WAIT_FRAMES);
     }
     g_game_screen_shown = false;
-    if (party_dead && g_session.won) {
+    if (g_session.won) {
         show_champion_parade();
         wait_for_input();
     }
-    if (party_dead) {
-        show_the_end(false);
-        frame_wait_count(THE_END_WAIT_FRAMES);
-        if (g_session.saved_game_exists) {
-            show_the_end(true);
-            if (wait_for_restart())
-                return;
-        }
-    }
+    show_the_end(false);
+    frame_wait_count(THE_END_WAIT_FRAMES);
+    if (!g_session.saved_game_exists)
+        return false;
+    show_the_end(true);
+    return wait_for_restart();
+}
+
+void startend_run_endgame(bool party_dead)
+{
+    command_set_only_mouse_input(-1);
+    if (party_dead && show_party_end())
+        return;
+    g_game_screen_shown = false;
     show_credits();
     g_return_to_entrance = true;
 }
