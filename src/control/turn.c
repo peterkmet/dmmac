@@ -178,7 +178,7 @@ static void record_witnessed(void)
     int count = state_get_visible_things(THING_EXPLOSION, things, WITNESSED_EXPLOSIONS_MAX);
     for (int i = 0; i < count; i++) {
         uint8_t type = rec_explosion_type(things[i].thing);
-        int known = 0;
+        bool known = false;
         for (int k = 0; k < turn.witnessed.explosion_count; k++)
             known |= turn.witnessed.explosions[k].type == type && turn.witnessed.explosions[k].at.x == things[i].x &&
                      turn.witnessed.explosions[k].at.y == things[i].y;
@@ -303,7 +303,7 @@ static void seen_json(Json *j)
 /* The health that each champion lost since the start of the request, only when one lost health. */
 static void health_lost_json(Json *j)
 {
-    int any = 0;
+    bool any = false;
     for (uint16_t i = 0; i < turn.witnessed.champion_count; i++)
         any |= g_champions[i].current_health < turn.witnessed.health[i];
     if (!any)
@@ -371,9 +371,10 @@ static void write_result(Json *reply)
         json_key(reply, "stopped");
         json_str(reply, turn.now.stop ? turn.now.stop : "done");
     }
-    if (!turn.now.wait_only && !turn.batch.active && !turn_is_game_over() && displaced_reason()) {
+    const char *displaced = turn.now.wait_only || turn.batch.active || turn_is_game_over() ? NULL : displaced_reason();
+    if (displaced) {
         json_key(reply, "stopped");
-        json_str(reply, displaced_reason());
+        json_str(reply, displaced);
     }
     if (turn.batch.active) {
         json_key(reply, "ran");
@@ -466,7 +467,7 @@ static bool new_group_in_view(void)
     uint16_t groups[STATE_VISIBLE_GROUPS_MAX];
     int count = state_get_visible_groups(groups);
     for (int i = 0; i < count; i++) {
-        int known = 0;
+        bool known = false;
         for (int k = 0; k < turn.seen.group_count; k++)
             known |= groups[i] == turn.seen.groups[k];
         if (!known)
