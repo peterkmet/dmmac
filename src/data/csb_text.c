@@ -177,17 +177,14 @@ static bool copy_action_names(const FtlImage *appb)
             return false;
         end += (uint32_t)strlen(s) + 1;
     }
+    const uint8_t *names = ftl_at(appb, CSB_APPB_ACTION_NAMES, end - CSB_APPB_ACTION_NAMES);
+    if (!names)
+        return false;
     free(action_names);
     action_names_size = end - CSB_APPB_ACTION_NAMES;
     action_names = malloc(action_names_size);
     if (!action_names)
         return false;
-    const uint8_t *names = ftl_at(appb, CSB_APPB_ACTION_NAMES, action_names_size);
-    if (!names) {
-        free(action_names);
-        action_names = NULL;
-        return false;
-    }
     memcpy(action_names, names, action_names_size);
     return true;
 }
