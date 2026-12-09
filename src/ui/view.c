@@ -1051,15 +1051,21 @@ void view_load_map(int16_t m)
     load_creature_colors(creature_types, creature_type_count);
 }
 
-int16_t view_get_wall_ornament(int16_t x, int16_t y, int16_t face)
+/* The ornament on the far side of wall square (x, y) of the party map seen in direction face; negative for none. */
+static int16_t get_far_wall_ornament(int16_t x, int16_t y, int16_t face)
 {
     Aspect a;
     if (g_view.map != g_party_map_index)
-        return VIEW_ORNAMENT_NONE;
+        return -1;
     get_square_aspect(&a, face, x, y);
-    if (a.element != SQUARE_WALL || a.side[SIDE_FAR] < 0)
+    return a.element == SQUARE_WALL ? a.side[SIDE_FAR] : -1;
+}
+
+int16_t view_get_wall_ornament(int16_t x, int16_t y, int16_t face)
+{
+    int16_t i = get_far_wall_ornament(x, y, face);
+    if (i < 0)
         return VIEW_ORNAMENT_NONE;
-    int16_t i = a.side[SIDE_FAR];
     if (i == g_view.inscription)
         return VIEW_ORNAMENT_TEXT;
     if (i == g_view.vi_altar)
@@ -1080,13 +1086,7 @@ int16_t view_get_wall_ornament_index(int16_t ornament)
 
 int16_t view_get_face_ornament_index(int16_t x, int16_t y, int16_t face)
 {
-    Aspect a;
-    if (g_view.map != g_party_map_index)
-        return -1;
-    get_square_aspect(&a, face, x, y);
-    if (a.element != SQUARE_WALL || a.side[SIDE_FAR] < 0)
-        return -1;
-    return view_get_wall_ornament_index(a.side[SIDE_FAR]);
+    return view_get_wall_ornament_index(get_far_wall_ornament(x, y, face));
 }
 
 int16_t view_get_floor_ornament(int16_t x, int16_t y)
