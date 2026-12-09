@@ -662,7 +662,7 @@ bool action_is_action_performed(int16_t champion_index, int16_t action)
         break;
     case ACTION_SPELLSHIELD:
     case ACTION_FIRESHIELD:
-        if (magic_cast_party_spell(champion_index, action == ACTION_SPELLSHIELD, SHIELD_ACTION_TICKS, true)) {
+        if (magic_cast_shield_action(champion_index, action, SHIELD_ACTION_TICKS)) {
             decrement_charges(champion_index);
         } else {
             experience = (int16_t)experience >> 2; /* signed shift as in the original */

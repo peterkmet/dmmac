@@ -3,6 +3,7 @@
 #include "graphics.h"
 #include "ids.h"
 #include "spells.h"
+#include "action.h"
 #include "arith.h"
 #include "champion.h"
 #include "discard.h"
@@ -141,28 +142,34 @@ bool magic_is_projectile_spell_cast(int16_t champion_index, uint16_t thing, int1
     return true;
 }
 
-bool magic_cast_party_spell(int16_t champion_index, bool spell_shield, uint16_t ticks, bool use_mana)
+/* Adds defense to the spell shield (EVENT_SPELL_SHIELD_END) or the fire shield (EVENT_FIRE_SHIELD_END) of the
+   party for the ticks; the end event takes it away. */
+static void add_shield(uint8_t end_event, uint16_t ticks)
 {
-    Champion *c = &g_champions[champion_index];
-    bool success = true;
-    if (use_mana) {
-        if (!c->current_mana)
-            return false;
-        if (c->current_mana < SHIELD_MANA_COST) {
-            ticks >>= 1;
-            c->current_mana = 0;
-            success = false;
-        } else {
-            c->current_mana -= SHIELD_MANA_COST;
-        }
-    }
     int16_t defense = ticks >> SHIELD_DEFENSE_TICKS_SHIFT;
-    int16_t *shield = spell_shield ? &g_party.spell_shield_defense : &g_party.fire_shield_defense;
+    int16_t *shield =
+        end_event == EVENT_SPELL_SHIELD_END ? &g_party.spell_shield_defense : &g_party.fire_shield_defense;
     if (*shield > SHIELD_STRONG)
         defense >>= 2;
     *shield += defense;
-    add_party_event(spell_shield ? EVENT_SPELL_SHIELD_END : EVENT_FIRE_SHIELD_END, ticks, defense);
+    add_party_event(end_event, ticks, defense);
     set_attributes_of_all(CHAMPION_ATTR_STATUS_BOX);
+}
+
+bool magic_cast_shield_action(int16_t champion_index, int16_t action, uint16_t ticks)
+{
+    Champion *c = &g_champions[champion_index];
+    bool success = true;
+    if (!c->current_mana)
+        return false;
+    if (c->current_mana < SHIELD_MANA_COST) {
+        ticks >>= 1;
+        c->current_mana = 0;
+        success = false;
+    } else {
+        c->current_mana -= SHIELD_MANA_COST;
+    }
+    add_shield(action == ACTION_SPELLSHIELD ? EVENT_SPELL_SHIELD_END : EVENT_FIRE_SHIELD_END, ticks);
     return success;
 }
 
@@ -281,7 +288,7 @@ static void cast_other(int16_t champion_index, uint16_t type, int16_t power)
         cast_zokathra(champion_index);
         break;
     case SPELL_OTHER_FIRE_SHIELD:
-        magic_cast_party_spell(champion_index, false, ticks * ticks + FIRE_SHIELD_BASE_TICKS, false);
+        add_shield(EVENT_FIRE_SHIELD_END, ticks * ticks + FIRE_SHIELD_BASE_TICKS);
         break;
     }
 }

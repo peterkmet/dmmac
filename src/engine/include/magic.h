@@ -65,9 +65,9 @@ void magic_print_spell_failure(int16_t champion_index, int16_t failure_type, int
 /* Spends the mana and shoots the spell; a weak cast with little maximum mana gets a slower step energy. */
 bool magic_is_projectile_spell_cast(int16_t champion_index, uint16_t thing, int16_t kinetic_energy,
                                     uint16_t required_mana);
-/* Spell shield (EVENT_SPELL_SHIELD_END) or fire shield (EVENT_FIRE_SHIELD_END) for the ticks. With mana, it costs 4
-   and half the ticks when short. */
-bool magic_cast_party_spell(int16_t champion_index, bool spell_shield, uint16_t ticks, bool use_mana);
+/* The Spellshield or Fireshield action: the shield of the action for the ticks. It costs 4 mana; with less mana it
+   takes the rest and gives half the ticks. Returns false without the full cost. */
+bool magic_cast_shield_action(int16_t champion_index, int16_t action, uint16_t ticks);
 /* CSB: true when a scroll text (or its first line) is the magic map text MAGICMAP. */
 bool magic_map_is_text(const char *text);
 /* Casts the spell of the champion symbols. Each missing skill level is a chance to fail against wisdom. */
