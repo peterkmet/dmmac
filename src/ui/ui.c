@@ -257,8 +257,6 @@ void ui_draw_slot_icon(int16_t slot_box, int16_t icon)
     Bitmap bm = {UI_ICON_SIZE, UI_ICON_SIZE, px};
     Bitmap screen = video_get_screen();
     Box b;
-    if (slot_box < 0 || slot_box >= UI_SLOT_BOX_COUNT)
-        return;
     if (icon == -1 || !ui_get_slot_box_zone(slot_box, false, &b))
         return;
     ui_extract_icon(icon, &bm);
