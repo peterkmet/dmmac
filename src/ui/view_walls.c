@@ -58,6 +58,27 @@ static void show_wall_portrait(int16_t champion)
                   &g_view.viewport, &placed.box);
 }
 
+/* The ornament graphic for a wall view: scaled and recolored at D3 and D2, as it is at D1. */
+static ScaledBitmap get_wall_ornament_bitmap(int16_t graphic, int16_t wall_view)
+{
+    if (wall_view >= VIEW_WALL_D1L_RIGHT)
+        return (ScaledBitmap){gfx_get_bitmap(graphic), {0}};
+    if (wall_view <= VIEW_WALL_D3R2_LEFT)
+        return view_get_scaled(graphic, SCALE_D3_FAR_SIDE_W, SCALE_D3, tables_get_palette_changes(TABLES_CHANGES_D3));
+    if (wall_view <= VIEW_WALL_D3R_FRONT)
+        return view_get_scaled(graphic, SCALE_D3, SCALE_D3, tables_get_palette_changes(TABLES_CHANGES_D3));
+    return view_get_scaled(graphic, SCALE_D2, SCALE_D2, tables_get_palette_changes(TABLES_CHANGES_D2));
+}
+
+/* The number of lines of a decoded wall text. */
+static int16_t count_text_lines(const uint8_t *text)
+{
+    int16_t lines = 1;
+    for (const uint8_t *p = text; *p != WALL_TEXT_END; p++)
+        lines += *p == WALL_TEXT_NEW_LINE;
+    return lines;
+}
+
 /* The ornament or inscription on a view wall, and on the D1C wall the champion
    portrait and the facing flags. Returns true for an alcove. */
 static bool show_wall_ornament(int16_t i, int16_t wall_view, const Aspect *aspect)
@@ -67,6 +88,7 @@ static bool show_wall_ornament(int16_t i, int16_t wall_view, const Aspect *aspec
     int16_t zone = ZONE_WALL_ORNAMENT_FIRST + ZONE_WALL_ORNAMENT_VIEWS * g_view.wall_ornaments[i].coord + wall_view;
     bool alcove = view_is_alcove(i);
     bool text = i == g_view.inscription;
+    bool front_wall = wall_view == VIEW_WALL_D1C_FRONT;
     bool mirrored = wall_view == VIEW_WALL_D3R2_LEFT || wall_view == VIEW_WALL_D3R_LEFT ||
                     wall_view == VIEW_WALL_D2R_LEFT || wall_view == VIEW_WALL_D1R_LEFT;
     bool side = mirrored || wall_view == VIEW_WALL_D3L2_RIGHT || wall_view == VIEW_WALL_D3L_RIGHT ||
@@ -75,47 +97,31 @@ static bool show_wall_ornament(int16_t i, int16_t wall_view, const Aspect *aspec
     uint8_t wall_text[WALL_TEXT_SIZE] = {WALL_TEXT_END};
     if (text)
         dungeon_decode_text((char *)wall_text, sizeof wall_text, aspect->text, 0);
-    if (wall_view == VIEW_WALL_D1C_FRONT) {
-        if (text) {
-            show_wall_text(wall_text);
-            return alcove;
-        }
+    if (front_wall && text) {
+        show_wall_text(wall_text);
+        return alcove;
+    }
+    if (front_wall) {
         g_view.result.facing_alcove = alcove;
         g_view.result.facing_vi_altar = i == g_view.vi_altar;
         g_view.result.facing_fountain = i == g_view.fountain;
     }
-    ScaledBitmap scaled = {0};
-    const Bitmap *bitmap;
-    if (wall_view < VIEW_WALL_D1L_RIGHT) { /* D3 and D2: scaled and recolored */
-        if (wall_view <= VIEW_WALL_D3R2_LEFT)
-            scaled =
-                view_get_scaled(graphic, SCALE_D3_FAR_SIDE_W, SCALE_D3, tables_get_palette_changes(TABLES_CHANGES_D3));
-        else if (wall_view <= VIEW_WALL_D3R_FRONT)
-            scaled = view_get_scaled(graphic, SCALE_D3, SCALE_D3, tables_get_palette_changes(TABLES_CHANGES_D3));
-        else
-            scaled = view_get_scaled(graphic, SCALE_D2, SCALE_D2, tables_get_palette_changes(TABLES_CHANGES_D2));
-        if (!scaled.own.px)
-            return alcove;
-        bitmap = view_get_scaled_bitmap(&scaled);
-    } else
-        bitmap = gfx_get_bitmap(graphic);
+    /* a D3 or D2 graphic that does not scale is NULL and draws nothing */
+    ScaledBitmap scaled = get_wall_ornament_bitmap(graphic, wall_view);
+    const Bitmap *bitmap = view_get_scaled_bitmap(&scaled);
     Placement place = {0};
-    if (text) { /* the plaque shows only as many lines as the text has */
-        int16_t lines = 1;
-        for (const uint8_t *p = wall_text; *p != WALL_TEXT_END; p++)
-            lines += *p == WALL_TEXT_NEW_LINE;
-        if (lines <= TABLES_PLAQUE_LINES && bitmap) {
-            zone |= ZONE_SIZED;
-            place.zone_dx = bitmap->w;
-            place.zone_dy = tables_get_plaque_height(lines, tables_get_wall_ornament_depth(wall_view));
-        }
+    int16_t lines = count_text_lines(wall_text);
+    if (text && lines <= TABLES_PLAQUE_LINES && bitmap) { /* the plaque shows only as many lines as the text has */
+        zone |= ZONE_SIZED;
+        place.zone_dx = bitmap->w;
+        place.zone_dy = tables_get_plaque_height(lines, tables_get_wall_ornament_depth(wall_view));
     }
     Box drawn;
-    if (view_draw_in_zone(bitmap, &g_view.viewport, &(ZoneBlit){zone, mirrored ? FLIP_H : 0, TRANSPARENT_COLOR, place},
-                          &drawn) &&
-        wall_view == VIEW_WALL_D1C_FRONT)
+    bool drew = view_draw_in_zone(bitmap, &g_view.viewport,
+                                  &(ZoneBlit){zone, mirrored ? FLIP_H : 0, TRANSPARENT_COLOR, place}, &drawn);
+    if (drew && front_wall)
         g_view.result.clickable_boxes[VIEW_CLICK_BOX_WALL] = drawn;
-    if (wall_view == VIEW_WALL_D1C_FRONT && aspect->portrait >= 0)
+    if (front_wall && aspect->portrait >= 0)
         show_wall_portrait(aspect->portrait);
     view_free_scaled(&scaled);
     return alcove;
