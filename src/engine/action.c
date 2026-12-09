@@ -80,11 +80,6 @@
 #define FLEE_DELAY_FEAR_LIMIT     16 /* flee delay: (16 - fear) * 4 / movement ticks */
 #define FLEE_DELAY_FACTOR         4
 
-/* Spells of Invoke: random % INVOKE_SPELL_COUNT; the other values give a fireball. */
-#define INVOKE_POISON_BOLT       0
-#define INVOKE_POISON_CLOUD      1
-#define INVOKE_HARM_NON_MATERIAL 2
-
 /* Cells relative to the champion direction. */
 #define RELATIVE_CELL_BACK_RIGHT 2
 #define RELATIVE_CELL_BACK_LEFT  3
@@ -218,6 +213,26 @@ static bool is_spell_action_cast(int16_t champion_index, uint16_t explosion_type
     return cast;
 }
 
+/* A launcher kind: its weapon classes and the weapon class of its ammunition. */
+typedef struct {
+    uint8_t first_class;
+    uint8_t last_class;
+    uint8_t ammunition_class;
+} Launcher;
+static const Launcher launchers[] = {
+    {WEAPON_CLASS_FIRST_BOW,   WEAPON_CLASS_LAST_BOW,   WEAPON_CLASS_BOW_AMMUNITION  },
+    {WEAPON_CLASS_FIRST_SLING, WEAPON_CLASS_LAST_SLING, WEAPON_CLASS_SLING_AMMUNITION},
+};
+
+/* The launcher kind of a weapon class: a bow or a sling; NULL for a weapon that does not shoot. */
+static const Launcher *get_launcher(uint8_t weapon_class)
+{
+    for (size_t i = 0; i < sizeof launchers / sizeof launchers[0]; i++)
+        if (weapon_class >= launchers[i].first_class && weapon_class <= launchers[i].last_class)
+            return &launchers[i];
+    return NULL;
+}
+
 /* The bow or sling in the action hand shoots the ammunition of the ready hand. Returns false without matching
    ammunition. */
 static bool is_shot(int16_t champion_index)
@@ -228,15 +243,12 @@ static bool is_shot(int16_t champion_index)
         return false;
     const WeaponInfo *launcher = tables_get_weapon_info(rec_weapon_type(c->slots[SLOT_HAND_ACTION]));
     const WeaponInfo *missile = tables_get_weapon_info(rec_weapon_type(ammunition));
+    const Launcher *kind = get_launcher(launcher->weapon_class);
     int16_t step_energy = launcher->weapon_class;
-    if (step_energy >= WEAPON_CLASS_FIRST_BOW && step_energy <= WEAPON_CLASS_LAST_BOW) {
-        if (missile->weapon_class != WEAPON_CLASS_BOW_AMMUNITION)
+    if (kind) {
+        if (missile->weapon_class != kind->ammunition_class)
             return false;
-        step_energy -= WEAPON_CLASS_FIRST_BOW;
-    } else if (step_energy >= WEAPON_CLASS_FIRST_SLING && step_energy <= WEAPON_CLASS_LAST_SLING) {
-        if (missile->weapon_class != WEAPON_CLASS_SLING_AMMUNITION)
-            return false;
-        step_energy -= WEAPON_CLASS_FIRST_SLING;
+        step_energy -= kind->first_class;
     }
     champion_face_party_direction(c);
     uint16_t thing = inventory_take_slot_object(champion_index, SLOT_HAND_READY);
@@ -347,11 +359,11 @@ static bool is_explosion_action_cast(int16_t champion_index, int16_t action, int
         break;
     case ACTION_INVOKE: {
         attack = (random16() & INVOKE_ACTION_RANDOM_MASK) + INVOKE_ACTION_BASE_ATTACK;
-        uint16_t spell = random16() % INVOKE_SPELL_COUNT;
-        type = spell == INVOKE_POISON_BOLT         ? EXPLOSION_POISON_BOLT
-               : spell == INVOKE_POISON_CLOUD      ? EXPLOSION_POISON_CLOUD
-               : spell == INVOKE_HARM_NON_MATERIAL ? EXPLOSION_HARM_NON_MATERIAL
-                                                   : EXPLOSION_FIREBALL;
+        /* Spells of Invoke: random % INVOKE_SPELL_COUNT; the other values give a fireball. */
+        static const uint16_t invoke_explosions[INVOKE_SPELL_COUNT] = {
+            EXPLOSION_POISON_BOLT, EXPLOSION_POISON_CLOUD, EXPLOSION_HARM_NON_MATERIAL,
+            EXPLOSION_FIREBALL,    EXPLOSION_FIREBALL,     EXPLOSION_FIREBALL};
+        type = invoke_explosions[random16() % INVOKE_SPELL_COUNT];
         break;
     }
     }
@@ -381,29 +393,11 @@ static int16_t throwing_stamina_cost(uint16_t thing)
     return cost;
 }
 
-/* Throwing: slot SLOT_HAND_ACTION, or the leader hand object with action_is_hand_object_thrown. side 1 throws
-   from the right side of the party. */
-static bool is_object_thrown(int16_t champion_index, int16_t slot, bool side)
+/* Throwing: the champion throws the object, taken from the action hand or the leader hand, with the strength of
+   the action hand. side 1 throws from the right side of the party. Kinetic energy comes from the strength, the
+   weapon, and the throw level. */
+static void throw_object(int16_t champion_index, uint16_t thing, int16_t strength, bool side)
 {
-    Champion *c = &g_champions[champion_index];
-    uint16_t thing;
-    int16_t strength;
-    if (slot < 0) {
-        if (g_leader_empty_handed)
-            return false;
-        thing = inventory_take_hand_object();
-        /* The strength counts the thrown object as if it were in the action hand. */
-        uint16_t action_hand = c->slots[SLOT_HAND_ACTION];
-        c->slots[SLOT_HAND_ACTION] = thing;
-        slot = SLOT_HAND_ACTION;
-        strength = champion_get_strength(champion_index, slot);
-        c->slots[SLOT_HAND_ACTION] = action_hand;
-    } else {
-        strength = champion_get_strength(champion_index, slot);
-        thing = inventory_take_slot_object(champion_index, slot);
-        if (thing == THING_NONE)
-            return false;
-    }
     sound_request_play(SOUND_SWING, (Location){g_party_map_x, g_party_map_y}, SOUND_MODE_AFTER_TICK, 0);
     champion_decrement_stamina(champion_index, throwing_stamina_cost(thing));
     magic_disable_action(champion_index, THROW_DISABLED_TICKS);
@@ -438,7 +432,6 @@ static bool is_object_thrown(int16_t champion_index, int16_t slot, bool side)
     });
     g_projectile_disabled_movement_ticks = SHOT_DISABLED_MOVEMENT_TICKS;
     g_last_projectile_disabled_movement_direction = g_party_direction;
-    return true;
 }
 
 /* Throw: the champion throws the action hand object from its side of the party. EVENT_ENABLE_CHAMPION_ACTION then
@@ -448,8 +441,11 @@ static bool is_action_object_thrown(int16_t champion_index)
     Champion *c = &g_champions[champion_index];
     champion_face_party_direction(c);
     bool side = direction_right(g_party_direction) == c->cell || direction_back(g_party_direction) == c->cell;
-    if (!is_object_thrown(champion_index, SLOT_HAND_ACTION, side))
+    int16_t strength = champion_get_strength(champion_index, SLOT_HAND_ACTION);
+    uint16_t thing = inventory_take_slot_object(champion_index, SLOT_HAND_ACTION);
+    if (thing == THING_NONE)
         return false;
+    throw_object(champion_index, thing, strength, side);
     event_set_quiver_slot(&g_timeline.events[c->enable_action_event_index], SLOT_HAND_ACTION);
     return true;
 }
@@ -731,14 +727,19 @@ bool action_did_click_trigger_action(int16_t action_list_index)
     return performed;
 }
 
-/* The champion throws the object of the slot (or, with slot < 0, the leader hand object) from the left or right
-   front cell. Kinetic energy comes from the strength, the weapon, and the throw level. */
-
 bool action_is_hand_object_thrown(bool side)
 {
-    if (g_leader_index == -1)
+    if (g_leader_index == -1 || g_leader_empty_handed)
         return false;
-    return is_object_thrown(g_leader_index, -1, side);
+    Champion *c = &g_champions[g_leader_index];
+    uint16_t thing = inventory_take_hand_object();
+    /* The strength counts the thrown object as if it were in the action hand. */
+    uint16_t action_hand = c->slots[SLOT_HAND_ACTION];
+    c->slots[SLOT_HAND_ACTION] = thing;
+    int16_t strength = champion_get_strength(g_leader_index, SLOT_HAND_ACTION);
+    c->slots[SLOT_HAND_ACTION] = action_hand;
+    throw_object(g_leader_index, thing, strength, side);
+    return true;
 }
 
 bool action_is_ammo_for_weapon(int16_t champion_index, uint16_t weapon_slot, uint16_t ammunition_slot)
@@ -748,15 +749,11 @@ bool action_is_ammo_for_weapon(int16_t champion_index, uint16_t weapon_slot, uin
     uint16_t ammunition = c->slots[ammunition_slot];
     if (THING_TYPE(weapon) != THING_WEAPON)
         return false;
-    uint8_t weapon_class = tables_get_weapon_info(rec_weapon_type(weapon))->weapon_class, needed;
-    if (weapon_class >= WEAPON_CLASS_FIRST_BOW && weapon_class <= WEAPON_CLASS_LAST_BOW)
-        needed = WEAPON_CLASS_BOW_AMMUNITION;
-    else if (weapon_class >= WEAPON_CLASS_FIRST_SLING && weapon_class <= WEAPON_CLASS_LAST_SLING)
-        needed = WEAPON_CLASS_SLING_AMMUNITION;
-    else
+    const Launcher *kind = get_launcher(tables_get_weapon_info(rec_weapon_type(weapon))->weapon_class);
+    if (!kind)
         return false;
     return THING_TYPE(ammunition) == THING_WEAPON &&
-           tables_get_weapon_info(rec_weapon_type(ammunition))->weapon_class == needed;
+           tables_get_weapon_info(rec_weapon_type(ammunition))->weapon_class == kind->ammunition_class;
 }
 
 /* Moves a weapon from the quiver to the slot. */
