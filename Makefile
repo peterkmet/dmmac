@@ -99,6 +99,15 @@ $(SDL_MINGW):
 test:
 	uv run pytest -q -n auto
 
+# clang-tidy, one stamp per source file: make -j runs the files in parallel and checks again only the changed ones.
+TIDY_HEADERS = $(wildcard src/*/*.h src/*/include/*.h)
+tidy: $(GAME_SOURCES:src/%.c=$(B)/tidy/%.ok)
+
+$(B)/tidy/%.ok: src/%.c .clang-tidy $(TIDY_HEADERS)
+	@mkdir -p $(@D)
+	$(LLVM_BIN)/clang-tidy --quiet $< -- -std=c11 -isystem src/third_party -isystem $(SDL_PREFIX)/include $(call layer_inc,$<)
+	@touch $@
+
 format:
 	$(LLVM_BIN)/clang-format -i $(C_FILES)
 
@@ -126,4 +135,4 @@ clean:
 
 FORCE:
 
-.PHONY: all lib windows test check format dist dist-win play clean FORCE
+.PHONY: all lib windows test check tidy format dist dist-win play clean FORCE

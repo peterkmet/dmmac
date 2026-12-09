@@ -1,0 +1,17 @@
+# The clang-tidy check of the port (make tidy): bugs and unchecked results, not style. Style is in
+# docs/coding-standard.md and tests/standard/test_standard.py.
+Checks: >
+  -*,
+  clang-analyzer-*,
+  -clang-analyzer-optin.performance.Padding,
+  -clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling,
+  bugprone-*,
+  -bugprone-signed-bitwise,
+  -bugprone-narrowing-conversions,
+  -bugprone-easily-swappable-parameters,
+  -bugprone-implicit-widening-of-multiplication-result,
+  cert-err33-c,
+  readability-function-cognitive-complexity
+HeaderFilterRegex: 'src/(data|engine|ui|control|platform)/'
+CheckOptions:
+  readability-function-cognitive-complexity.Threshold: 51
