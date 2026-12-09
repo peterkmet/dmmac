@@ -68,8 +68,8 @@ static bool scroll_redraw_eye; /* the scroll is the leader hand object while the
 static void show_value_pair(int16_t zone, int16_t value, int16_t maximum)
 {
     char a[NUMBER_TEXT_SIZE], b[NUMBER_TEXT_SIZE], s[VALUE_PAIR_SIZE];
-    snprintf(s, sizeof s, "%s/%s", ui_format_number(a, sizeof a, value, true, VALUE_WIDTH),
-             ui_format_number(b, sizeof b, maximum, true, VALUE_WIDTH));
+    snprintf(s, sizeof s, "%s/%s", ui_format_number(a, sizeof a, value, VALUE_WIDTH),
+             ui_format_number(b, sizeof b, maximum, VALUE_WIDTH));
     ui_print_zone(ui_get_viewport(), zone, COLOR_LIGHT_GRAY, COLOR_DARKEST_GRAY, s);
 }
 
@@ -105,10 +105,9 @@ void panel_draw_load(int16_t champion_index)
     char text[PANEL_LINE_SIZE], a[NUMBER_TEXT_SIZE], b[NUMBER_TEXT_SIZE],
         d[NUMBER_TEXT_SIZE]; /* the load is in tenths of a kilogram */
     ui_print_zone(ui_get_viewport(), ZONE_LOAD_LABEL, color, COLOR_DARKEST_GRAY, gfx_get_string(TEXT_LOAD));
-    snprintf(text, sizeof text, "%s%s%s/%s%s",
-             ui_format_number(a, sizeof a, c->load / WEIGHT_TENTHS, true, VALUE_WIDTH),
-             gfx_get_string(TEXT_DECIMAL_POINT), ui_format_number(d, sizeof d, c->load % WEIGHT_TENTHS, false, 1),
-             ui_format_number(b, sizeof b, (uint16_t)(max + WEIGHT_TENTHS / 2) / WEIGHT_TENTHS, true, VALUE_WIDTH),
+    snprintf(text, sizeof text, "%s%s%s/%s%s", ui_format_number(a, sizeof a, c->load / WEIGHT_TENTHS, VALUE_WIDTH),
+             gfx_get_string(TEXT_DECIMAL_POINT), ui_format_number(d, sizeof d, c->load % WEIGHT_TENTHS, 0),
+             ui_format_number(b, sizeof b, (uint16_t)(max + WEIGHT_TENTHS / 2) / WEIGHT_TENTHS, VALUE_WIDTH),
              gfx_get_string(TEXT_KG)); /* 16-bit sum as in the original */
     ui_print_zone(ui_get_viewport(), ZONE_LOAD_VALUE, color, COLOR_DARKEST_GRAY, text);
 }
@@ -195,8 +194,8 @@ void panel_draw_skills_statistics(void)
                   cur < max   ? COLOR_RED
                   : cur > max ? COLOR_GREEN
                               : COLOR_LIGHT_GRAY,
-                  COLOR_DARKEST_GRAY, ui_format_number(a, sizeof a, cur, true, VALUE_WIDTH));
-        snprintf(line, sizeof line, "/%s", ui_format_number(b, sizeof b, max, true, VALUE_WIDTH));
+                  COLOR_DARKEST_GRAY, ui_format_number(a, sizeof a, cur, VALUE_WIDTH));
+        snprintf(line, sizeof line, "/%s", ui_format_number(b, sizeof b, max, VALUE_WIDTH));
         text_draw(viewport, (Point){vx + FONT_CHAR_WIDTH * VALUE_WIDTH, y}, COLOR_LIGHT_GRAY, COLOR_DARKEST_GRAY, line);
         y += MESSAGE_ROW_HEIGHT;
     }
@@ -346,8 +345,8 @@ int16_t panel_format_object_text(uint16_t thing, char *name, char lines[][PANEL_
     int16_t n = format_object_condition(thing, icon, lines);
     char a[NUMBER_TEXT_SIZE], b[NUMBER_TEXT_SIZE];
     snprintf(lines[n++], PANEL_LINE_SIZE, "%s%s%s%s%s", gfx_get_string(TEXT_WEIGHS),
-             ui_format_number(a, sizeof a, weight / WEIGHT_TENTHS, false, 0), gfx_get_string(TEXT_DECIMAL_POINT),
-             ui_format_number(b, sizeof b, weight % WEIGHT_TENTHS, false, 0),
+             ui_format_number(a, sizeof a, weight / WEIGHT_TENTHS, 0), gfx_get_string(TEXT_DECIMAL_POINT),
+             ui_format_number(b, sizeof b, weight % WEIGHT_TENTHS, 0),
              gfx_get_string(TEXT_KG_PERIOD)); /* the weight is in tenths of a kilogram */
     return n;
 }

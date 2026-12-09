@@ -111,7 +111,7 @@ void status_draw_damage(int16_t champion_index, int16_t damage)
     bool inv = champion_index == g_session.inventory_champion_index;
     int16_t zone = champion_index + (inv ? ZONE_PORTRAIT_DAMAGE_FIRST : ZONE_STATUS_BOX_DAMAGE_FIRST);
     ui_blit_graphic(&screen, inv ? GFX_DAMAGE_PORTRAIT : GFX_DAMAGE_STATUS_BOX, zone, COLOR_FLESH);
-    ui_print_zone(&screen, zone, COLOR_WHITE, COLOR_RED, ui_format_number(buf, sizeof buf, damage, false, VALUE_WIDTH));
+    ui_print_zone(&screen, zone, COLOR_WHITE, COLOR_RED, ui_format_number(buf, sizeof buf, damage, 0));
     status_draw_champion(champion_index);
 }
 

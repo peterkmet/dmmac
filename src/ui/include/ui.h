@@ -134,8 +134,8 @@ extern const char *const g_rune_names[UI_RUNE_COUNT];
 
 /* Width of a padded number in the status boxes and the panel. */
 #define VALUE_WIDTH 3
-/* A number as text: right aligned in width characters, or not padded. */
-const char *ui_format_number(char *buf, size_t size, uint16_t number, bool pad, int16_t width);
+/* A number as text, right aligned in width characters; width 0 does not pad. */
+const char *ui_format_number(char *buf, size_t size, uint16_t number, int16_t width);
 /* The portrait of a champion as a bitmap. */
 Bitmap ui_get_champion_portrait(int16_t champion_index);
 /* Draws an object icon in an icon zone of the viewport. */

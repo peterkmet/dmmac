@@ -319,12 +319,9 @@ int16_t ui_command_from_mouse(int16_t table, int16_t x, int16_t y, uint16_t butt
     return 0;
 }
 
-const char *ui_format_number(char *buf, size_t size, uint16_t number, bool pad, int16_t width)
+const char *ui_format_number(char *buf, size_t size, uint16_t number, int16_t width)
 {
-    if (pad)
-        snprintf(buf, size, "%*u", width, number);
-    else
-        snprintf(buf, size, "%u", number);
+    snprintf(buf, size, "%*u", width, number);
     return buf;
 }
 
