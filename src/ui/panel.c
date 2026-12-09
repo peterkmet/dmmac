@@ -60,7 +60,7 @@ typedef struct {
 } StatMeter;
 
 int16_t g_panel_content;
-static int16_t
+static bool
     scroll_redraw; /* CSB: the panel scroll shows a creature name or the magic map, so it draws again each tick */
 static bool scroll_redraw_eye; /* the scroll is the leader hand object while the eye is pressed */
 
@@ -135,7 +135,7 @@ static void show_food_water_bar(int16_t value, int16_t zone, uint8_t color)
 /* Draws the food and water panel of the inventory, with "POISONED" when poisoned. */
 static void show_food_water(void)
 {
-    scroll_redraw = 0;
+    scroll_redraw = false;
     const Champion *c = &g_champions[g_session.inventory_champion_index];
     Bitmap *viewport = ui_get_viewport();
     inventory_close_chest();
@@ -168,7 +168,7 @@ const char *panel_get_rank_name(int16_t level)
 
 void panel_draw_skills_statistics(void)
 {
-    scroll_redraw = 0;
+    scroll_redraw = false;
     int16_t champion_index = g_session.inventory_champion_index, x, y, vx;
     const Champion *champion = &g_champions[champion_index];
     Bitmap *viewport = ui_get_viewport();
@@ -181,8 +181,7 @@ void panel_draw_skills_statistics(void)
         if (level == 1)
             continue;
         snprintf(line, sizeof line, "%s %s", panel_get_rank_name(level), gfx_get_string(tables_get_base_skill_text(k)));
-        text_draw(viewport, (Point){x, y},
-                  g_champions[champion_index].runtime.skill_level_up[k] ? COLOR_GREEN : COLOR_LIGHT_GRAY,
+        text_draw(viewport, (Point){x, y}, champion->runtime.skill_level_up[k] ? COLOR_GREEN : COLOR_LIGHT_GRAY,
                   COLOR_DARKEST_GRAY, line);
         y += MESSAGE_ROW_HEIGHT;
     }
@@ -454,7 +453,7 @@ static void insert_creature_name(char *text, size_t size)
             uint16_t group = map_find_thing((Location){x, y}, THING_GROUP);
             name = gfx_get_string(group == THING_ENDOFLIST ? TEXT_NO_CREATURE
                                                            : TEXT_CREATURE_NAME_FIRST + rec_group_creature_type(group));
-            scroll_redraw = 1;
+            scroll_redraw = true;
         }
         size_t rest = strlen(match + length);
         size_t n = strlen(name);
@@ -479,7 +478,7 @@ static bool show_magic_map(const char *text)
                                                             MAGIC_MAP_NETA};
     Bitmap *viewport = ui_get_viewport();
     int16_t x, y;
-    scroll_redraw = 1;
+    scroll_redraw = true;
     ui_blit_graphic(viewport, GFX_PANEL_MAGIC_MAP, ZONE_PANEL, COLOR_RED);
     for (int16_t i = 0; i < MAGIC_MAP_RUNE_COUNT; i++) {
         char rune[CHAR_TEXT_SIZE] = {(char)(MAGIC_MAP_RUNE_FIRST + i), 0};
@@ -642,7 +641,7 @@ static void open_and_draw_chest(uint16_t chest, bool pressing_eye)
 static void show_object(uint16_t thing, bool pressing_eye)
 {
     Bitmap *viewport = ui_get_viewport();
-    scroll_redraw = 0;
+    scroll_redraw = false;
     scroll_redraw_eye = pressing_eye;
     inventory_close_chest();
     if (THING_TYPE(thing) == THING_SCROLL) {
@@ -668,7 +667,7 @@ static void show_object(uint16_t thing, bool pressing_eye)
 
 void panel_draw(void)
 {
-    scroll_redraw = 0;
+    scroll_redraw = false;
     inventory_close_chest();
     if (g_session.candidate_champion_index >= 0) {
         g_panel_content = PANEL_CONTENT_RESURRECT;
