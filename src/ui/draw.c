@@ -94,20 +94,40 @@ bool draw_shrink(const Bitmap *src, int16_t width, int16_t height, const uint8_t
     return true;
 }
 
+/* The color key of a fill: its transparent color without the mode flags, -1 for an opaque fill. */
+static int16_t fill_color_key(int16_t transparent)
+{
+    if ((transparent & FILL_OPAQUE) == FILL_OPAQUE)
+        return -1;
+    return transparent & ~FILL_NO_MASK;
+}
+
+/* Pixel p of a fill unit; 0 outside the units bitmap. */
+static inline uint8_t unit_pixel(const Bitmap *units, int unit_words, int16_t unit, int p)
+{
+    int ux = unit % unit_words * PIXELS_PER_WORD + p;
+    int uy = unit / unit_words;
+    return ux < units->w && uy < units->h ? units->px[uy * units->w + ux] : 0;
+}
+
+/* Whether the mask shows pixel p of temp word k; a flipped mask mirrors each row by whole words. */
+static inline bool is_mask_set(const MaskedFill *fill, int mask_words, int k, int p)
+{
+    const Bitmap *mask = fill->mask;
+    int mx = k % mask_words * PIXELS_PER_WORD + p;
+    int my = k / mask_words;
+    if (fill->mask_flip)
+        mx = mask_words * PIXELS_PER_WORD - 1 - mx;
+    return mx < mask->w && my < mask->h && mask->px[my * mask->w + mx] & 1;
+}
+
 void draw_masked_fill(Bitmap *dst, const Box *box, const MaskedFill *fill)
 {
     const Bitmap *units = fill->units;
-    const Bitmap *mask = fill->mask;
-    int16_t transparent = fill->transparent;
+    const Bitmap *mask = fill->transparent & FILL_NO_MASK ? NULL : fill->mask;
+    int16_t transparent = fill_color_key(fill->transparent);
     if (box->w < 1 || box->h < 1)
         return;
-    if ((transparent & FILL_OPAQUE) == FILL_OPAQUE) {
-        mask = NULL;
-        transparent = -1;
-    } else if (transparent & FILL_NO_MASK) {
-        mask = NULL;
-        transparent &= ~FILL_NO_MASK;
-    }
     int words = (box->w - 1) / PIXELS_PER_WORD + 1;
     int temp_w = words * PIXELS_PER_WORD;
     int unit_words = (units->w + PIXELS_PER_WORD - 1) / PIXELS_PER_WORD;
@@ -118,17 +138,9 @@ void draw_masked_fill(Bitmap *dst, const Box *box, const MaskedFill *fill)
     int16_t unit = fill->first_unit;
     for (int k = 0; k < words * box->h; k++) {
         for (int p = 0; p < PIXELS_PER_WORD; p++) {
-            int ux = unit % unit_words * PIXELS_PER_WORD + p;
-            int uy = unit / unit_words;
-            uint8_t color = ux < units->w && uy < units->h ? units->px[uy * units->w + ux] : 0;
-            if (mask) {
-                int mx = k % mask_words * PIXELS_PER_WORD + p;
-                int my = k / mask_words;
-                if (fill->mask_flip)
-                    mx = mask_words * PIXELS_PER_WORD - 1 - mx;
-                if (!(mx < mask->w && my < mask->h && mask->px[my * mask->w + mx] & 1))
-                    color = transparent & COLOR_INDEX_MASK;
-            }
+            uint8_t color = unit_pixel(units, unit_words, unit, p);
+            if (mask && !is_mask_set(fill, mask_words, k, p))
+                color = transparent & COLOR_INDEX_MASK;
             temp[k * PIXELS_PER_WORD + p] = color;
         }
         if (++unit == fill->last_unit)
