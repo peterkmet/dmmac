@@ -167,65 +167,77 @@ static void clip_to(Box *c, int16_t x, int16_t y, int16_t w, int16_t h)
         c->h = y + h - c->y;
 }
 
+/* Moves the point (*x, *y) and the clip box by (dx, dy). */
+static void translate(int16_t *x, int16_t *y, Box *clip, int16_t dx, int16_t dy)
+{
+    *x += dx;
+    *y += dy;
+    clip->x += dx;
+    clip->y += dy;
+}
+
+/* One step of the parent walk from a record that is not an inner point: applies the translation or the rectangle
+   of the parent; a point parent leaves its translation pending for the next size parent. Returns the parent or
+   NULL. */
+static const uint8_t *enter_parent(const uint8_t *record, int16_t *x, int16_t *y, Box *clip, bool *pending)
+{
+    int16_t type = get_zone_type(record);
+    const uint8_t *parent = find(get_zone_parent(record));
+    if (!parent)
+        return NULL;
+    int16_t point_x = get_zone_x(parent);
+    int16_t point_y = get_zone_y(parent);
+    if (get_zone_type(parent) == RECORD_TRANSLATION) {
+        translate(x, y, clip, point_x, point_y);
+    } else if (get_zone_type(parent) == RECORD_SIZE) { /* the rectangle of the point record */
+        if (type < RECORD_SIZE) {
+            point_x = get_zone_x(record);
+            point_y = get_zone_y(record);
+            align(type, get_zone_x(parent), get_zone_y(parent), &point_x, &point_y);
+        }
+        if (*pending) {
+            *pending = false;
+            translate(x, y, clip, point_x, point_y);
+        }
+        clip_to(clip, point_x, point_y, get_zone_x(parent), get_zone_y(parent));
+    } else if (get_zone_type(parent) < RECORD_SIZE) {
+        *pending = true;
+    }
+    return parent;
+}
+
 /* The parent walk of the zone placement: moves the point (*x, *y) and the clip box by the translations and the
    rectangles of the parents of the zone record. Returns false when nothing is visible. */
 static bool place_in_parents(const uint8_t *record, int16_t *x, int16_t *y, Box *clip)
 {
-    const uint8_t *parent, *grandparent;
-    int16_t pending = 0;
-    while (get_zone_parent(record)) {
+    bool pending = false;
+    while (record && get_zone_parent(record)) {
         int16_t type = get_zone_type(record);
         if (type < RECORD_INNER_POINT || type > RECORD_INNER_POINT_LAST) {
-            parent = find(get_zone_parent(record));
-            if (!parent)
-                break;
-            int16_t point_x = get_zone_x(parent);
-            int16_t point_y = get_zone_y(parent);
-            if (get_zone_type(parent) == RECORD_TRANSLATION) {
-                *x += point_x;
-                *y += point_y;
-                clip->x += point_x;
-                clip->y += point_y;
-            } else if (get_zone_type(parent) == RECORD_SIZE) { /* the rectangle of the point record */
-                if (type < RECORD_SIZE) {
-                    point_x = get_zone_x(record);
-                    point_y = get_zone_y(record);
-                    align(type, get_zone_x(parent), get_zone_y(parent), &point_x, &point_y);
-                }
-                if (pending) {
-                    pending = 0;
-                    *x += point_x;
-                    *y += point_y;
-                    clip->x += point_x;
-                    clip->y += point_y;
-                }
-                clip_to(clip, point_x, point_y, get_zone_x(parent), get_zone_y(parent));
-            } else if (get_zone_type(parent) < RECORD_SIZE) {
-                pending = 1;
-            }
-            record = parent;
-        } else { /* a point inside the rectangle of another point */
-            parent = find(get_zone_parent(record));
-            if (!parent)
-                break;
-            grandparent = find(get_zone_parent(parent));
-            if (!grandparent)
-                break;
-            int16_t point_x = get_zone_x(parent);
-            int16_t point_y = get_zone_y(parent);
-            int16_t rect_width = get_zone_x(grandparent);
-            int16_t rect_height = get_zone_y(grandparent);
-            if (get_zone_type(parent) >= RECORD_SIZE)
-                return false;
-            align(get_zone_type(parent), rect_width, rect_height, &point_x, &point_y);
-            clip->x += point_x;
-            clip->y += point_y;
-            clip_to(clip, point_x, point_y, rect_width, rect_height);
-            anchor(type - RECORD_INNER_POINT, rect_width, rect_height, &point_x, &point_y);
-            *x += point_x + get_zone_x(record);
-            *y += point_y + get_zone_y(record);
-            record = grandparent;
+            record = enter_parent(record, x, y, clip, &pending);
+            continue;
         }
+        /* a point inside the rectangle of another point */
+        const uint8_t *parent = find(get_zone_parent(record));
+        if (!parent)
+            break;
+        const uint8_t *grandparent = find(get_zone_parent(parent));
+        if (!grandparent)
+            break;
+        int16_t point_x = get_zone_x(parent);
+        int16_t point_y = get_zone_y(parent);
+        int16_t rect_width = get_zone_x(grandparent);
+        int16_t rect_height = get_zone_y(grandparent);
+        if (get_zone_type(parent) >= RECORD_SIZE)
+            return false;
+        align(get_zone_type(parent), rect_width, rect_height, &point_x, &point_y);
+        clip->x += point_x;
+        clip->y += point_y;
+        clip_to(clip, point_x, point_y, rect_width, rect_height);
+        anchor(type - RECORD_INNER_POINT, rect_width, rect_height, &point_x, &point_y);
+        *x += point_x + get_zone_x(record);
+        *y += point_y + get_zone_y(record);
+        record = grandparent;
     }
     return true;
 }
