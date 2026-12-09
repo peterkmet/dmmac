@@ -114,6 +114,7 @@ format:
 check:
 	uv run ruff check tests tools/dmtools
 	uv run pytest -q tests/standard
+	$(MAKE) -j8 tidy
 	$(MAKE) test
 
 dist:

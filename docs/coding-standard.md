@@ -273,6 +273,11 @@ before each commit. The check runs `clang-format --dry-run --Werror` with the `c
 `make` (clang) and `make windows` (MinGW-w64 GCC) build with 0 warnings under `-Wall -Wextra -Werror
 -Wshadow -Wmissing-prototypes -Wstrict-prototypes -Wvla -Wimplicit-fallthrough`.
 
+`make tidy` runs `clang-tidy` of Homebrew `llvm` with `.clang-tidy`: the clang static analyzer, the `bugprone`
+checks, unchecked results (`cert-err33-c`) and the cognitive complexity of a function. It fails on each
+finding. A result that is ignored on purpose gets a `(void)` cast. A false positive gets
+`NOLINT(<check>)` or `NOLINTNEXTLINE(<check>)` with the reason in the same comment. [tidy]
+
 `make check` runs the checks ([Development](development.md#coding-standard)). The checks of
 `tests/standard/test_standard.py`, by their allowlist key:
 

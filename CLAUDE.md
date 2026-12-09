@@ -19,7 +19,7 @@ Native C11/SDL3 macOS and Windows port of Dungeon Master v3.60 (Amiga), built fr
   The local Wine CX setup is in `research/notes.md`.
 - One test file: `uv run pytest -q tests/<folder>/test_x.py`.
 - Full suite: `make test` (`uv run pytest -q -n auto`).
-- All checks: `make check` (format, standard, suite); `make format` before a commit.
+- All checks: `make check` (format, standard, clang-tidy, suite); `make format` before a commit.
 
 ## Layout
 - `src/`: the C port in five layers, in this order; public headers in `src/<layer>/include/`, an include names only the file (`#include "game.h"`).

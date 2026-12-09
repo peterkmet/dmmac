@@ -86,7 +86,7 @@ Follow [Coding standard](coding-standard.md) for every change in `src/`.
   git config blame.ignoreRevsFile .git-blame-ignore-revs
   ```
 
-- `make check` runs `ruff`, `tests/standard` (with the format check), and the full suite.
+- `make check` runs `ruff`, `tests/standard` (with the format check), `make tidy` (clang-tidy), and the full suite.
 
 ## Add a game rule
 

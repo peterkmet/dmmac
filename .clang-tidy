@@ -17,6 +17,7 @@ Checks: >
   -bugprone-signed-char-misuse,
   cert-err33-c,
   readability-function-cognitive-complexity
+WarningsAsErrors: '*'
 HeaderFilterRegex: 'src/(data|engine|ui|control|platform)/'
 CheckOptions:
   bugprone-suspicious-string-compare.WarnOnImplicitComparison: false
