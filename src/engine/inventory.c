@@ -307,6 +307,11 @@ static bool is_torch(int16_t icon)
 {
     return icon >= ICON_TORCH_UNLIT && icon <= ICON_TORCH_LAST;
 }
+/* A chest or a scroll: in the action hand of the open inventory, the panel shows its content. */
+static bool is_panel_object(int16_t icon)
+{
+    return icon == ICON_CHEST_CLOSED || is_scroll(icon);
+}
 
 uint16_t inventory_take_slot_object(int16_t champion_index, int16_t slot)
 {
@@ -326,17 +331,15 @@ uint16_t inventory_take_slot_object(int16_t champion_index, int16_t slot)
     }
     if (inventory_open)
         c->attributes |= CHAMPION_ATTR_VIEWPORT;
-    if (slot <= SLOT_HAND_ACTION) {
-        if (slot == SLOT_HAND_ACTION) {
-            c->attributes |= CHAMPION_ATTR_ACTION_HAND;
-            if (is_scroll(icon))
-                rec_scroll_set_closed(thing, true);
-        }
-        if (is_torch(icon))
-            rec_weapon_set_lit(thing, false);
-        if (inventory_open && slot == SLOT_HAND_ACTION && icon == ICON_CHEST_CLOSED && thing == g_open_chest)
+    if (slot <= SLOT_HAND_ACTION && is_torch(icon))
+        rec_weapon_set_lit(thing, false);
+    if (slot == SLOT_HAND_ACTION) {
+        c->attributes |= CHAMPION_ATTR_ACTION_HAND;
+        if (is_scroll(icon))
+            rec_scroll_set_closed(thing, true);
+        if (inventory_open && icon == ICON_CHEST_CLOSED && thing == g_open_chest)
             inventory_close_chest();
-        if (inventory_open && slot == SLOT_HAND_ACTION && (icon == ICON_CHEST_CLOSED || is_scroll(icon)))
+        if (inventory_open && is_panel_object(icon))
             c->attributes |= CHAMPION_ATTR_PANEL;
     }
     c->load -= inventory_get_object_weight(thing);
@@ -355,17 +358,16 @@ void inventory_add_object_in_slot(int16_t champion_index, uint16_t thing, int16_
     int16_t icon = object_get_icon_index(thing);
     bool inventory_open = champion_index == g_session.inventory_champion_index;
     apply_object_modifiers(c, slot, icon, 1, thing);
-    if (slot <= SLOT_HAND_ACTION) {
-        if (slot == SLOT_HAND_ACTION) {
-            c->attributes |= CHAMPION_ATTR_ACTION_HAND;
-            if (is_scroll(icon))
-                rec_scroll_set_closed(thing, false);
-        }
-        if (icon == ICON_TORCH_UNLIT)
-            rec_weapon_set_lit(thing, true);
-        else if (inventory_open && slot == SLOT_HAND_ACTION && (icon == ICON_CHEST_CLOSED || is_scroll(icon)))
+    if (slot == SLOT_HAND_ACTION) {
+        c->attributes |= CHAMPION_ATTR_ACTION_HAND;
+        if (is_scroll(icon))
+            rec_scroll_set_closed(thing, false);
+        if (inventory_open && is_panel_object(icon))
             c->attributes |= CHAMPION_ATTR_PANEL;
-    } else if (slot == SLOT_NECK && is_neck_jewel(icon)) {
+    }
+    if (slot <= SLOT_HAND_ACTION && icon == ICON_TORCH_UNLIT)
+        rec_weapon_set_lit(thing, true);
+    if (slot == SLOT_NECK && is_neck_jewel(icon)) {
         rec_junk_set_charges(thing, 1);
         if (is_illumulet(icon))
             g_party.magical_light_amount += tables_get_light_amount(LIGHT_POWER_ILLUMULET);
@@ -555,10 +557,9 @@ int16_t inventory_process_click_on_mouth(void)
         rec_junk_set_charges(thing, rec_junk_charges(thing) - 1);
     } else if (type != THING_POTION) {
         rec_thing_set_free(thing);
+        inventory_take_hand_object();
         consumed = true;
     }
-    if (consumed)
-        inventory_take_hand_object();
     if (type == THING_POTION)
         drink_potion(champion_index, thing);
     else if (icon >= ICON_FOOD_FIRST && icon <= ICON_FOOD_LAST)
