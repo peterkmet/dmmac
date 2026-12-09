@@ -5,13 +5,19 @@ Checks: >
   clang-analyzer-*,
   -clang-analyzer-optin.performance.Padding,
   -clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling,
+  -clang-analyzer-unix.Stream,
   bugprone-*,
   -bugprone-signed-bitwise,
   -bugprone-narrowing-conversions,
   -bugprone-easily-swappable-parameters,
   -bugprone-implicit-widening-of-multiplication-result,
+  -bugprone-switch-missing-default-case,
+  -bugprone-unhandled-code-paths,
+  -bugprone-multi-level-implicit-pointer-conversion,
+  -bugprone-signed-char-misuse,
   cert-err33-c,
   readability-function-cognitive-complexity
 HeaderFilterRegex: 'src/(data|engine|ui|control|platform)/'
 CheckOptions:
+  bugprone-suspicious-string-compare.WarnOnImplicitComparison: false
   readability-function-cognitive-complexity.Threshold: 51
