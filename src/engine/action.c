@@ -524,11 +524,10 @@ static bool is_melee_performed(int16_t champion_index, int16_t action, Location 
 }
 
 /* War cry, blow horn, confuse, calm, brandish: the group in front flees when the influence roll beats its fear
-   resistance. The champion gains influence experience, half of it when the group stays. */
+   resistance. The champion gains influence experience, half of it when the group stays. War cry and horn sound also
+   without a group. */
 static bool is_group_frightened(int16_t champion_index, int16_t action, int16_t x, int16_t y, uint16_t group)
 {
-    if (group == THING_ENDOFLIST)
-        return false;
     uint16_t bonus = 0;
     uint16_t experience = 0;
     switch (action) {
@@ -539,10 +538,12 @@ static bool is_group_frightened(int16_t champion_index, int16_t action, int16_t 
     case ACTION_WAR_CRY:
         bonus = FEAR_BONUS_WAR_CRY;
         experience = FEAR_EXPERIENCE_WAR_CRY;
+        sound_request_play(SOUND_WAR_CRY, (Location){x, y}, SOUND_MODE_NOW, 0);
         break;
     case ACTION_BLOW_HORN:
         bonus = FEAR_BONUS_BLOW_HORN;
         experience = FEAR_EXPERIENCE_BLOW_HORN;
+        sound_request_play(SOUND_BLOW_HORN, (Location){x, y}, SOUND_MODE_NOW, 0);
         break;
     case ACTION_BRANDISH:
         bonus = FEAR_BONUS_BRANDISH;
@@ -553,6 +554,8 @@ static bool is_group_frightened(int16_t champion_index, int16_t action, int16_t 
         experience = FEAR_EXPERIENCE_CALM;
         break;
     }
+    if (group == THING_ENDOFLIST)
+        return false;
     uint16_t level = champion_get_skill_level(champion_index, SKILL_INFLUENCE, false, false);
     const CreatureInfo *info = group_info(group);
     uint16_t roll = random16() % (level + bonus);
@@ -566,6 +569,17 @@ static bool is_group_frightened(int16_t champion_index, int16_t action, int16_t 
     }
     champion_add_skill_experience(champion_index, SKILL_INFLUENCE, experience);
     return frightened;
+}
+
+/* The mana cost of an action of a wizard skill: 7 minus the skill level, at least 1; 0 for the other skills. */
+static int16_t wizard_mana_cost(int16_t champion_index, uint16_t skill_index)
+{
+    bool wizard =
+        (skill_index >= SKILL_COUNT - SKILL_BASE_COUNT && skill_index < SKILL_COUNT) || skill_index == SKILL_WIZARD;
+    if (!wizard)
+        return 0;
+    return SPELL_ACTION_MAXIMUM_LEVEL + 1 -
+           min16(SPELL_ACTION_MAXIMUM_LEVEL, champion_get_skill_level(champion_index, skill_index, false, false));
 }
 
 bool action_is_action_performed(int16_t champion_index, int16_t action)
@@ -587,11 +601,7 @@ bool action_is_action_performed(int16_t champion_index, int16_t action)
     uint16_t experience = info->experience_gain;
     uint8_t square = map_get_square(x, y);
     bool performed = true;
-    int16_t mana_cost = 0;
-    if ((skill_index >= SKILL_COUNT - SKILL_BASE_COUNT && skill_index < SKILL_COUNT) || skill_index == SKILL_WIZARD)
-        mana_cost =
-            SPELL_ACTION_MAXIMUM_LEVEL + 1 -
-            min16(SPELL_ACTION_MAXIMUM_LEVEL, champion_get_skill_level(champion_index, skill_index, false, false));
+    int16_t mana_cost = wizard_mana_cost(champion_index, skill_index);
     switch (is_removed_in_csb(action) ? ACTION_NONE : action) {
     case ACTION_CHOP:
     case ACTION_KICK:
@@ -631,10 +641,6 @@ bool action_is_action_performed(int16_t champion_index, int16_t action)
     case ACTION_WAR_CRY:
     case ACTION_CALM:
     case ACTION_BRANDISH:
-        if (action == ACTION_WAR_CRY)
-            sound_request_play(SOUND_WAR_CRY, (Location){x, y}, SOUND_MODE_NOW, 0);
-        if (action == ACTION_BLOW_HORN)
-            sound_request_play(SOUND_BLOW_HORN, (Location){x, y}, SOUND_MODE_NOW, 0);
         performed = is_group_frightened(champion_index, action, x, y, target_group);
         break;
     case ACTION_FLIP:
