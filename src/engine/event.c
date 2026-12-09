@@ -56,6 +56,31 @@ static void add_again_next_tick(TimelineEvent *event)
     timeline_add_event(event);
 }
 
+/* A closing door that meets the party or a material group goes back one step instead; the party or the group
+   takes damage. Returns true when the door stopped. */
+static bool is_closing_door_blocked(int16_t map, int16_t x, int16_t y, int16_t state)
+{
+    if (map_is_party_on((Location){x, y}) && state != DOOR_OPEN) {
+        if (g_party_champion_count) {
+            rec_door_set_state(map, x, y, DOOR_OPEN);
+            /* Advanced cheat: a party that walks through walls takes no damage from a closing door. */
+            if (!g_session.cheat_walls && champion_damage_all(DOOR_CLOSE_DAMAGE, WOUND_HEAD, ATTACK_SELF))
+                sound_request_play(SOUND_PARTY_DAMAGED, (Location){x, y}, SOUND_MODE_AFTER_TICK, 0);
+        }
+        return true;
+    }
+    GroupMaterial group = material_group_at(x, y);
+    if (!group.material)
+        return false;
+    int16_t height = rec_door_is_vertical(map_get_square_first_thing(x, y)) ? creature_height(group.attributes) : 1;
+    if (height > state)
+        return false;
+    group_door_damages_creatures(x, y);
+    rec_door_set_state(map, x, y, state != DOOR_OPEN ? state - 1 : DOOR_OPEN);
+    sound_request_play(SOUND_DOOR_HITS_CREATURE, (Location){x, y}, SOUND_MODE_AFTER_TICK, 0);
+    return true;
+}
+
 /* One door step per tick: set opens (state down to open), clear closes (state up to closed). A closing door
    that hits the party or a group goes back one step; the group takes damage. */
 static void process_door_animation(TimelineEvent *event)
@@ -68,38 +93,18 @@ static void process_door_animation(TimelineEvent *event)
     if (state == DOOR_DESTROYED)
         return;
     event->map_time++;
-    if (effect == EFFECT_CLEAR) {
-        if (map_is_party_on((Location){x, y}) && state != DOOR_OPEN) {
-            if (g_party_champion_count) {
-                rec_door_set_state(map, x, y, DOOR_OPEN);
-                /* Advanced cheat: a party that walks through walls takes no damage from a closing door. */
-                if (!g_session.cheat_walls && champion_damage_all(DOOR_CLOSE_DAMAGE, WOUND_HEAD, ATTACK_SELF))
-                    sound_request_play(SOUND_PARTY_DAMAGED, (Location){x, y}, SOUND_MODE_AFTER_TICK, 0);
-            }
-            add_again_next_tick(event);
-            return;
-        }
-        GroupMaterial group = material_group_at(x, y);
-        if (group.material) {
-            int16_t height =
-                rec_door_is_vertical(map_get_square_first_thing(x, y)) ? creature_height(group.attributes) : 1;
-            if (height <= state) {
-                group_door_damages_creatures(x, y);
-                rec_door_set_state(map, x, y, state != DOOR_OPEN ? state - 1 : DOOR_OPEN);
-                sound_request_play(SOUND_DOOR_HITS_CREATURE, (Location){x, y}, SOUND_MODE_AFTER_TICK, 0);
-                add_again_next_tick(event);
-                return;
-            }
-        }
+    if (effect == EFFECT_CLEAR && is_closing_door_blocked(map, x, y, state)) {
+        add_again_next_tick(event);
+        return;
     }
-    if ((effect != EFFECT_SET || state != DOOR_OPEN) && (effect != EFFECT_CLEAR || state != DOOR_CLOSED)) {
-        state += effect == EFFECT_SET ? -1 : 1;
-        rec_door_set_state(map, x, y, state);
-        sound_request_play(SOUND_DOOR, (Location){x, y}, SOUND_MODE_AFTER_TICK, 0);
-        if (effect == EFFECT_SET ? state == DOOR_OPEN : state == DOOR_CLOSED)
-            return;
-        timeline_add_event(event);
-    }
+    if ((effect == EFFECT_SET && state == DOOR_OPEN) || (effect == EFFECT_CLEAR && state == DOOR_CLOSED))
+        return;
+    state += effect == EFFECT_SET ? -1 : 1;
+    rec_door_set_state(map, x, y, state);
+    sound_request_play(SOUND_DOOR, (Location){x, y}, SOUND_MODE_AFTER_TICK, 0);
+    if (effect == EFFECT_SET ? state == DOOR_OPEN : state == DOOR_CLOSED)
+        return;
+    timeline_add_event(event);
 }
 
 static void process_door_destruction(TimelineEvent *event)
