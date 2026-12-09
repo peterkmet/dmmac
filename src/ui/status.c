@@ -23,6 +23,11 @@
 #define BAR_ZONE_STEP     4
 #define CHAMPION_ICON_MAX 64 /* the icon buffer holds up to 64 x 64 pixels */
 
+/* Redraw flags of the parts that the inventory draws into the viewport. */
+#define INVENTORY_VIEWPORT_PARTS                                                                                       \
+    (CHAMPION_ATTR_STATISTICS | CHAMPION_ATTR_WOUNDS | CHAMPION_ATTR_LOAD | CHAMPION_ATTR_PANEL |                      \
+     CHAMPION_ATTR_ACTION_HAND)
+
 static uint8_t get_champion_color(int16_t champion_index)
 {
     return tables_get_champion_color(champion_index);
@@ -60,38 +65,39 @@ static void show_bar_graphs(int16_t champion_index)
     }
 }
 
+/* Returns the icon of an empty slot: the body part (red when wounded), the neck or pouch outline, or the plain
+   slot. */
+static int16_t get_empty_slot_icon(int16_t slot, bool wounded)
+{
+    if (slot < UI_BODY_SLOT_COUNT)
+        return ICON_EMPTY_BODY_SLOT_FIRST + slot * 2 + wounded;
+    if (slot >= SLOT_NECK && slot <= SLOT_BACKPACK_FIRST)
+        return ICON_EMPTY_NECK_POUCH_BASE + slot;
+    return ICON_EMPTY_SLOT;
+}
+
 void status_draw_slot(int16_t champion_index, int16_t slot)
 {
     const Champion *champion = &g_champions[champion_index];
     bool inv = champion_index == g_session.inventory_champion_index;
-    int16_t slot_box, border = -1, icon;
+    if (!inv && (slot > SLOT_HAND_ACTION || champion_index == g_session.candidate_champion_index))
+        return;
+    int16_t slot_box = inv ? slot + UI_SLOT_BOX_INVENTORY_FIRST : slot + champion_index * 2;
     Bitmap screen = video_get_screen();
     Box border_box;
-    if (inv) {
-        slot_box = slot + UI_SLOT_BOX_INVENTORY_FIRST;
-    } else {
-        if (slot > SLOT_HAND_ACTION || champion_index == g_session.candidate_champion_index)
-            return;
-        slot_box = slot + champion_index * 2;
-    }
     uint16_t thing = slot < SLOT_COUNT ? champion->slots[slot] : g_open_chest_slots[slot - SLOT_CHEST_FIRST];
     bool wounded = slot < UI_BODY_SLOT_COUNT && (champion->wounds & 1 << slot);
+    int16_t icon;
     if (thing == THING_NONE) {
-        if (slot < UI_BODY_SLOT_COUNT) {
-            icon = ICON_EMPTY_BODY_SLOT_FIRST + slot * 2 + wounded;
-            border = wounded ? GFX_SLOT_BOX_WOUNDED : GFX_SLOT_BOX_NORMAL;
-        } else if (slot >= SLOT_NECK && slot <= SLOT_BACKPACK_FIRST) {
-            icon = ICON_EMPTY_NECK_POUCH_BASE + slot;
-        } else {
-            icon = ICON_EMPTY_SLOT;
-        }
+        icon = get_empty_slot_icon(slot, wounded);
     } else {
         icon = object_get_icon_index(thing);
         if (inv && slot == SLOT_HAND_ACTION && icon == ICON_CHEST_CLOSED)
             icon = ICON_CHEST_OPEN;
-        if (slot < UI_BODY_SLOT_COUNT)
-            border = wounded ? GFX_SLOT_BOX_WOUNDED : GFX_SLOT_BOX_NORMAL;
     }
+    int16_t border = -1;
+    if (slot < UI_BODY_SLOT_COUNT)
+        border = wounded ? GFX_SLOT_BOX_WOUNDED : GFX_SLOT_BOX_NORMAL;
     if (slot == SLOT_HAND_ACTION && champion_index == g_session.acting_champion_index)
         border = GFX_SLOT_BOX_ACTING_HAND;
     if (border != -1 && ui_get_slot_box_zone(slot_box, true, &border_box))
@@ -199,61 +205,64 @@ static uint16_t show_name(int16_t champion_index, uint16_t attr, bool inv)
     return attr | CHAMPION_ATTR_VIEWPORT;
 }
 
+/* Draws the status box of a dead champion: the dead box, the name, and the action icon. */
+static void show_dead_status_box(int16_t champion_index)
+{
+    Bitmap screen = video_get_screen();
+    Box box;
+    if (ui_zone_box(ZONE_STATUS_BOX_FIRST + champion_index, &box))
+        ui_blit_graphic_box(&screen, GFX_STATUS_BOX_DEAD, &box, COLOR_NONE);
+    ui_print_zone(&screen, ZONE_STATUS_BOX_NAME_TEXT_FIRST + champion_index, COLOR_LIGHT_GRAY, COLOR_DARK_GRAY,
+                  g_champions[champion_index].name);
+    menus_draw_action_icon(champion_index);
+}
+
+/* Draws the parts of a living champion that the redraw flags name, then the viewport when the inventory
+   changed. */
+static void show_living_parts(int16_t champion_index, uint16_t attr, bool inv)
+{
+    if (attr & CHAMPION_ATTR_NAME_TITLE)
+        attr = show_name(champion_index, attr, inv);
+    if (attr & CHAMPION_ATTR_STATISTICS) {
+        show_bar_graphs(champion_index);
+        if (inv)
+            panel_draw_statistics(champion_index);
+    }
+    if (attr & CHAMPION_ATTR_WOUNDS) {
+        for (int s = inv ? UI_BODY_SLOT_COUNT - 1 : SLOT_HAND_ACTION; s >= 0; s--)
+            status_draw_slot(champion_index, s);
+    }
+    if (attr & CHAMPION_ATTR_LOAD && inv)
+        panel_draw_load(champion_index);
+    if (attr & CHAMPION_ATTR_ICON)
+        show_icon(champion_index);
+    if (attr & CHAMPION_ATTR_PANEL && inv)
+        panel_draw();
+    if (attr & CHAMPION_ATTR_ACTION_HAND) {
+        status_draw_slot(champion_index, SLOT_HAND_ACTION);
+        menus_draw_action_icon(champion_index);
+    }
+    if (inv && (attr & INVENTORY_VIEWPORT_PARTS))
+        attr |= CHAMPION_ATTR_VIEWPORT;
+    if (attr & CHAMPION_ATTR_VIEWPORT)
+        ui_draw_viewport();
+}
+
 void status_draw_champion(int16_t champion_index)
 {
     Champion *champion = &g_champions[champion_index];
     uint16_t attr = champion->attributes;
-    Bitmap screen = video_get_screen();
     bool inv = champion_index == g_session.inventory_champion_index;
     if (!(attr & CHAMPION_ATTR_REDRAW_MASK))
         return;
     if (attr & CHAMPION_ATTR_STATUS_BOX) {
-        if (champion->current_health) {
+        if (champion->current_health)
             attr = show_status_box(champion_index, attr, inv);
-        } else {
-            Box box;
-            if (ui_zone_box(ZONE_STATUS_BOX_FIRST + champion_index, &box))
-                ui_blit_graphic_box(&screen, GFX_STATUS_BOX_DEAD, &box, COLOR_NONE);
-            ui_print_zone(&screen, ZONE_STATUS_BOX_NAME_TEXT_FIRST + champion_index, COLOR_LIGHT_GRAY, COLOR_DARK_GRAY,
-                          champion->name);
-            menus_draw_action_icon(champion_index);
-        }
+        else
+            show_dead_status_box(champion_index);
     }
-    if (champion->current_health) {
-        if (attr & CHAMPION_ATTR_NAME_TITLE)
-            attr = show_name(champion_index, attr, inv);
-        if (attr & CHAMPION_ATTR_STATISTICS) {
-            show_bar_graphs(champion_index);
-            if (inv) {
-                panel_draw_statistics(champion_index);
-                attr |= CHAMPION_ATTR_VIEWPORT;
-            }
-        }
-        if (attr & CHAMPION_ATTR_WOUNDS) {
-            if (inv)
-                attr |= CHAMPION_ATTR_VIEWPORT;
-            for (int s = inv ? UI_BODY_SLOT_COUNT - 1 : SLOT_HAND_ACTION; s >= 0; s--)
-                status_draw_slot(champion_index, s);
-        }
-        if (attr & CHAMPION_ATTR_LOAD && inv) {
-            panel_draw_load(champion_index);
-            attr |= CHAMPION_ATTR_VIEWPORT;
-        }
-        if (attr & CHAMPION_ATTR_ICON)
-            show_icon(champion_index);
-        if (attr & CHAMPION_ATTR_PANEL && inv) {
-            panel_draw();
-            attr |= CHAMPION_ATTR_VIEWPORT;
-        }
-        if (attr & CHAMPION_ATTR_ACTION_HAND) {
-            status_draw_slot(champion_index, SLOT_HAND_ACTION);
-            menus_draw_action_icon(champion_index);
-            if (inv)
-                attr |= CHAMPION_ATTR_VIEWPORT;
-        }
-        if (attr & CHAMPION_ATTR_VIEWPORT)
-            ui_draw_viewport();
-    }
+    if (champion->current_health)
+        show_living_parts(champion_index, attr, inv);
     champion->attributes &= CHAMPION_ATTR_KEEP_MASK;
 }
 
