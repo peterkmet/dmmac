@@ -118,11 +118,6 @@ void menus_draw_action_damage(int16_t damage)
     Bitmap screen = video_get_screen();
     char buf[NUMBER_TEXT_SIZE];
     ui_fill_zone(&screen, ZONE_ACTION_AREA, COLOR_BLACK);
-    if (damage < 0) {
-        ui_print_zone(&screen, ZONE_ACTION_DAMAGE, COLOR_CYAN, COLOR_BLACK,
-                      gfx_get_string(damage == -1 ? TEXT_CANT_REACH : TEXT_NEED_AMMO));
-        return;
-    }
     const Bitmap *splat = gfx_get_bitmap(GFX_DAMAGE_ACTION);
     Bitmap scaled = {0};
     if (splat && damage < DAMAGE_LARGE_BELOW) {
@@ -133,6 +128,24 @@ void menus_draw_action_damage(int16_t damage)
     free(scaled.px);
     snprintf(buf, sizeof buf, "%d", damage);
     ui_print_zone(&screen, ZONE_ACTION_DAMAGE, COLOR_CYAN, COLOR_BLACK, buf);
+}
+
+/* Shows the result of the last action: the damage in a splat (held longer with the advanced features),
+   "CAN'T REACH" or "NEED AMMO". */
+static void show_action_result(void)
+{
+    int16_t damage = 0;
+    ActionResult result = action_take_result(&damage);
+    bool hit = result == ACTION_RESULT_DAMAGE;
+    damage_hold_ticks = g_session.mode == GAME_MODE_ADVANCED && hit ? DAMAGE_HOLD_EXTRA_TICKS : 0;
+    if (hit) {
+        menus_draw_action_damage(damage);
+        return;
+    }
+    Bitmap screen = video_get_screen();
+    ui_fill_zone(&screen, ZONE_ACTION_AREA, COLOR_BLACK);
+    ui_print_zone(&screen, ZONE_ACTION_DAMAGE, COLOR_CYAN, COLOR_BLACK,
+                  gfx_get_string(result == ACTION_RESULT_CANT_REACH ? TEXT_CANT_REACH : TEXT_NEED_AMMO));
 }
 
 void menus_refresh_action_area(void)
@@ -169,9 +182,7 @@ void menus_refresh_action_area(void)
         g_action_area_contains_icons = true;
         menus_draw_action_area();
     } else {
-        int16_t damage = action_take_damage();
-        damage_hold_ticks = g_session.mode == GAME_MODE_ADVANCED && damage > 0 ? DAMAGE_HOLD_EXTRA_TICKS : 0;
-        menus_draw_action_damage(damage);
+        show_action_result();
     }
 }
 

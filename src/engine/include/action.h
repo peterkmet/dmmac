@@ -58,6 +58,14 @@
 #define ACTION_DAMAGE_CANT_REACH    (-1)
 #define ACTION_DAMAGE_NO_AMMUNITION (-2)
 
+/* Results of action_take_result. */
+typedef enum {
+    ACTION_RESULT_NONE,
+    ACTION_RESULT_DAMAGE, /* the damage is above 0 */
+    ACTION_RESULT_CANT_REACH,
+    ACTION_RESULT_NO_AMMUNITION,
+} ActionResult;
+
 /* The actions of the acting champion's action hand: up to ACTION_LIST_COUNT, ACTION_NONE for an empty line. */
 typedef struct {
     uint8_t actions[ACTION_LIST_COUNT];
@@ -69,8 +77,8 @@ extern ActionList g_action_list;
 /* A living champion that may act becomes the acting champion: the actions of the object in its action hand (or of
    the empty hand) form the action list, and its action hand is drawn again. Returns false when it cannot act. */
 bool action_set_acting_champion(int16_t champion_index);
-/* The action damage to show, which is then cleared. */
-int16_t action_take_damage(void);
+/* The result of the last action to show, which is then cleared; a damage goes to out_damage. */
+ActionResult action_take_result(int16_t *out_damage);
 /* No acting champion, no action list, no action damage, and no redraw request at the start of a game. */
 void action_reset(void);
 

@@ -25,8 +25,7 @@ void menus_draw_action_icon(int16_t champion_index);
 /* Draws the action area: the action icons of all champions, or the action menu of the acting
    champion (its name and up to three action names). */
 void menus_draw_action_area(void);
-/* Shows the result of an action: "CAN'T REACH", "NEED AMMO", or the damage in a splat (smaller
-   for small damage). */
+/* Shows the damage of an action in a splat (smaller for small damage). */
 void menus_draw_action_damage(int16_t damage); /* exported for the tests */
 /* Runs each tick: turns idle champions toward their last attacker, then redraws the action area
    when requested (menu, damage, or icons). */

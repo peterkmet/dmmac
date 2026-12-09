@@ -150,11 +150,16 @@ bool action_set_acting_champion(int16_t champion_index)
     return true;
 }
 
-int16_t action_take_damage(void)
+ActionResult action_take_result(int16_t *out_damage)
 {
-    int16_t damage = g_session.action_damage;
+    int16_t value = g_session.action_damage;
     g_session.action_damage = 0;
-    return damage;
+    *out_damage = value > 0 ? value : 0;
+    if (value == ACTION_DAMAGE_CANT_REACH)
+        return ACTION_RESULT_CANT_REACH;
+    if (value < 0)
+        return ACTION_RESULT_NO_AMMUNITION;
+    return value ? ACTION_RESULT_DAMAGE : ACTION_RESULT_NONE;
 }
 
 void action_reset(void)
