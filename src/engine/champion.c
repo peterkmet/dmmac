@@ -1131,6 +1131,21 @@ static void regenerate_mana(uint16_t i, uint16_t chance)
     }
 }
 
+/* One step of food or water use. A starving champion uses it only in the last steps and loses stamina; a fed one
+   gains stamina while the supply is not negative. Returns the stamina loss of the step. */
+static int16_t use_supply(int16_t *supply, bool last_steps, int16_t use, int16_t rate)
+{
+    if (*supply < FOOD_WATER_STARVING) {
+        if (!last_steps)
+            return 0;
+        *supply -= use;
+        return rate;
+    }
+    int16_t loss = *supply >= 0 ? -rate : 0;
+    *supply -= use;
+    return loss;
+}
+
 /* Food and water go down. Stamina comes back while fed, and goes down while starving. */
 static void consume_food_and_water(uint16_t i, uint16_t time)
 {
@@ -1149,26 +1164,8 @@ static void consume_food_and_water(uint16_t i, uint16_t time)
         rate += idle > IDLE_TICKS_VERY_HUNGRY ? 2 : 1;
     do {
         bool last_steps = steps <= FOOD_WATER_LAST_STEPS;
-        if (c->food < FOOD_WATER_STARVING) {
-            if (last_steps) {
-                loss += rate;
-                c->food -= 2;
-            }
-        } else {
-            if (c->food >= 0)
-                loss -= rate;
-            c->food -= last_steps ? 2 : steps >> 1;
-        }
-        if (c->water < FOOD_WATER_STARVING) {
-            if (last_steps) {
-                loss += rate;
-                c->water -= 1;
-            }
-        } else {
-            if (c->water >= 0)
-                loss -= rate;
-            c->water -= last_steps ? 1 : steps >> 2;
-        }
+        loss += use_supply(&c->food, last_steps, last_steps ? 2 : steps >> 1, rate);
+        loss += use_supply(&c->water, last_steps, last_steps ? 1 : steps >> 2, rate);
     } while (--steps && c->current_stamina - loss < c->maximum_stamina);
     champion_decrement_stamina(i, loss);
     if (c->food < FOOD_WATER_MINIMUM)
