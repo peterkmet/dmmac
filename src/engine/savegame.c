@@ -329,10 +329,15 @@ static uint32_t append_extension(uint8_t **data, uint32_t size)
     return size;
 }
 
-/* The extension blocks found at the end of a save file; NULL for a missing block. */
+/* One extension block of a save file and its length. */
 typedef struct {
-    const uint8_t *automap, *cheats;
-    size_t automap_length, cheats_length;
+    const uint8_t *data;
+    size_t length;
+} ExtensionBlock;
+
+/* The extension blocks found at the end of a save file; NULL data for a missing block. */
+typedef struct {
+    ExtensionBlock automap, cheats;
 } Extension;
 
 /* True when the block of length bytes starts with the magic. */
@@ -351,19 +356,13 @@ static Extension find_extension(const uint8_t *data, size_t *size)
         if (length > *size - SAVE_HEADER_BYTES - EXTENSION_LENGTH_BYTES)
             break;
         const uint8_t *block = data + *size - EXTENSION_LENGTH_BYTES - length;
-        if (has_magic(block, length, EXPLORED_SAVE_MAGIC)) {
-            if (!found.automap) {
-                found.automap = block;
-                found.automap_length = length;
-            }
-        } else if (has_magic(block, length, CHEAT_SAVE_MAGIC)) {
-            if (!found.cheats) {
-                found.cheats = block;
-                found.cheats_length = length;
-            }
-        } else {
+        ExtensionBlock *kind = has_magic(block, length, EXPLORED_SAVE_MAGIC) ? &found.automap
+                               : has_magic(block, length, CHEAT_SAVE_MAGIC)  ? &found.cheats
+                                                                             : NULL;
+        if (!kind)
             break;
-        }
+        if (!kind->data)
+            *kind = (ExtensionBlock){block, length};
         *size -= length + EXTENSION_LENGTH_BYTES;
     }
     return found;
@@ -373,10 +372,11 @@ static Extension find_extension(const uint8_t *data, size_t *size)
    block (size, version, unknown bit), and in the other modes. */
 static uint8_t get_loaded_cheats(const Extension *found)
 {
-    if (g_session.mode != GAME_MODE_ADVANCED || !found->cheats || found->cheats_length != CHEAT_SAVE_BYTES ||
-        found->cheats[CHEAT_MAGIC_BYTES] != CHEAT_SAVE_VERSION || found->cheats[CHEAT_MAGIC_BYTES + 1] & ~CHEAT_ALL)
+    const ExtensionBlock *cheats = &found->cheats;
+    if (g_session.mode != GAME_MODE_ADVANCED || !cheats->data || cheats->length != CHEAT_SAVE_BYTES ||
+        cheats->data[CHEAT_MAGIC_BYTES] != CHEAT_SAVE_VERSION || cheats->data[CHEAT_MAGIC_BYTES + 1] & ~CHEAT_ALL)
         return 0;
-    return found->cheats[CHEAT_MAGIC_BYTES + 1];
+    return cheats->data[CHEAT_MAGIC_BYTES + 1];
 }
 
 /* The file name of a slot: the name of slot 0 with the slot number before the extension. */
@@ -713,15 +713,17 @@ static bool load_decoded(const SaveFile *s, const Extension *found)
     uint32_t snapshot_size = 0;
     /* restore_game frees the running dungeon before it checks the dungeon part */
     uint8_t *snapshot = g_dungeon_header ? encode_game(&snapshot_size) : NULL;
-    bool ok = restore_game(s);
-    if (!ok && snapshot)
-        restore_snapshot(snapshot, snapshot_size);
+    if (!restore_game(s)) {
+        if (snapshot)
+            restore_snapshot(snapshot, snapshot_size);
+        free(snapshot);
+        return false;
+    }
     free(snapshot);
-    if (ok && (!found->automap || !explored_load(found->automap, found->automap_length)))
+    if (!found->automap.data || !explored_load(found->automap.data, found->automap.length))
         explored_reset();
-    if (ok)
-        game_set_cheats(get_loaded_cheats(found));
-    return ok;
+    game_set_cheats(get_loaded_cheats(found));
+    return true;
 }
 
 SavegameResult savegame_load_from(const char *dir, const char *name, const char *backup_name)
