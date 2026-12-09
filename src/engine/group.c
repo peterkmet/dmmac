@@ -380,53 +380,68 @@ static uint16_t set_cell_value(uint16_t packed, int16_t creature_index, uint16_t
     return (packed & ~(GROUP_CELL_MASK << shift)) | (value & GROUP_CELL_MASK) << shift;
 }
 
+/* Random horizontal and vertical offsets of the creature graphic, in the ranges of the graphic. */
+static uint8_t get_aspect_offsets(uint16_t graphic)
+{
+    uint8_t offsets = 0;
+    if (tables_get_horizontal_range(graphic))
+        offsets |= aspect_offset(tables_get_horizontal_range(graphic));
+    if (tables_get_vertical_range(graphic))
+        offsets |= aspect_offset(tables_get_vertical_range(graphic)) << ASPECT_VERTICAL_OFFSET_SHIFT;
+    return offsets;
+}
+
+/* Flip state of a creature that does not attack: a Couatl turns over half of the time with its movement sound;
+   another creature that may flip is flipped half of the time, else not flipped. */
+static uint8_t non_attack_flip(uint8_t aspect, uint16_t type, uint16_t graphic)
+{
+    bool may_flip = graphic & GRAPHIC_FLIP_NON_ATTACK;
+    if (may_flip && type == CREATURE_COUATL) {
+        if (random_bit()) {
+            aspect ^= ASPECT_FLIPPED;
+            sound_request_play(get_creature_movement_sound(CREATURE_COUATL), last_turn.at, SOUND_MODE_AFTER_TICK, 0);
+        }
+        return aspect;
+    }
+    if (may_flip && random_bit())
+        return aspect | ASPECT_FLIPPED;
+    return aspect & ~ASPECT_FLIPPED;
+}
+
+/* Flip state of an attacking creature: an Animated Armour that goes on attacking turns over half of the time with
+   a swing sound; a creature that keeps its flip during an attack keeps it; another creature that may flip is
+   flipped half of the time. */
+static uint8_t attack_flip(uint8_t aspect, uint16_t type, uint16_t graphic)
+{
+    if (!(graphic & GRAPHIC_FLIP_ATTACK))
+        return aspect & ~ASPECT_FLIPPED;
+    bool attacked = aspect & ASPECT_ATTACKING;
+    if (attacked && type == CREATURE_ANIMATED_ARMOUR) {
+        if (random_bit()) {
+            aspect ^= ASPECT_FLIPPED;
+            sound_request_play(SOUND_SWING, last_turn.at, SOUND_MODE_AFTER_TICK, 0);
+        }
+        return aspect;
+    }
+    if (attacked && (graphic & GRAPHIC_FLIP_DURING_ATTACK))
+        return aspect;
+    return random_bit() ? aspect | ASPECT_FLIPPED : aspect & ~ASPECT_FLIPPED;
+}
+
 /* New graphic offsets and flip state of one creature (or all with creature_index -1). Returns the next aspect time. */
 static uint32_t next_aspect_time(ActiveGroup *active, int16_t creature_index, bool attacking)
 {
     uint16_t group = get_active_group_thing(active);
     uint16_t type = rec_group_creature_type(group);
     uint16_t graphic = tables_get_creature_info(type)->graphic_info;
-    int16_t i = creature_index < 0 ? rec_group_last_creature(group) : creature_index;
-    for (;;) {
-        uint8_t aspect = active->aspect[i] & ASPECT_KEEP_FLAGS;
-        if (tables_get_horizontal_range(graphic))
-            aspect |= aspect_offset(tables_get_horizontal_range(graphic));
-        if (tables_get_vertical_range(graphic))
-            aspect |= aspect_offset(tables_get_vertical_range(graphic)) << ASPECT_VERTICAL_OFFSET_SHIFT;
-        if (!attacking) {
-            bool may_flip = graphic & GRAPHIC_FLIP_NON_ATTACK;
-            if (may_flip && type == CREATURE_COUATL) {
-                if (random_bit()) {
-                    aspect ^= ASPECT_FLIPPED;
-                    sound_request_play(get_creature_movement_sound(CREATURE_COUATL), last_turn.at,
-                                       SOUND_MODE_AFTER_TICK, 0);
-                }
-            } else if (may_flip && random_bit()) {
-                aspect |= ASPECT_FLIPPED;
-            } else {
-                aspect &= ~ASPECT_FLIPPED;
-            }
-            aspect &= ~ASPECT_ATTACKING;
-        } else {
-            if (!(graphic & GRAPHIC_FLIP_ATTACK)) {
-                aspect &= ~ASPECT_FLIPPED;
-            } else if ((aspect & ASPECT_ATTACKING) && type == CREATURE_ANIMATED_ARMOUR) {
-                if (random_bit()) {
-                    aspect ^= ASPECT_FLIPPED;
-                    sound_request_play(SOUND_SWING, last_turn.at, SOUND_MODE_AFTER_TICK, 0);
-                }
-            } else if (!(aspect & ASPECT_ATTACKING) || !(graphic & GRAPHIC_FLIP_DURING_ATTACK)) {
-                if (random_bit())
-                    aspect |= ASPECT_FLIPPED;
-                else
-                    aspect &= ~ASPECT_FLIPPED;
-            }
-            aspect |= ASPECT_ATTACKING;
-        }
-        active->aspect[i] = aspect;
-        if (creature_index >= 0 || i == 0)
-            break;
-        i--;
+    int16_t first = creature_index < 0 ? rec_group_last_creature(group) : creature_index;
+    int16_t last = creature_index < 0 ? 0 : creature_index;
+    for (int16_t i = first; i >= last; i--) {
+        uint8_t aspect = (active->aspect[i] & ASPECT_KEEP_FLAGS) | get_aspect_offsets(graphic);
+        if (attacking)
+            active->aspect[i] = attack_flip(aspect, type, graphic) | ASPECT_ATTACKING;
+        else
+            active->aspect[i] = non_attack_flip(aspect, type, graphic) & ~ASPECT_ATTACKING;
     }
     const CreatureInfo *info = tables_get_creature_info(type);
     uint16_t ticks = attacking ? creature_ticks_attack_aspect(info) : creature_ticks_non_attack_aspect(info);
@@ -884,52 +899,124 @@ static int16_t get_line_slope(int16_t along, int16_t across)
     return along ? across * LINE_SLOPE_ONE / along : LINE_SLOPE_STRAIGHT;
 }
 
+/* Slope of the offset (dx, dy) from the source, measured along the major axis of the line. */
+static int16_t get_offset_slope(int16_t dx, int16_t dy, bool y_major)
+{
+    return y_major ? get_line_slope(dy, dx) : get_line_slope(dx, dy);
+}
+
+/* Walks a diagonal line from the destination back to the source. A square blocks, and so do the two squares
+   beside a diagonal step together. */
+static bool is_diagonal_line_blocked(Location src, Location dst, bool (*is_blocked)(int16_t, int16_t))
+{
+    int16_t step_x = dst.x > src.x ? -1 : 1;
+    int16_t step_y = dst.y > src.y ? -1 : 1;
+    int16_t x = dst.x;
+    int16_t y = dst.y;
+    do {
+        if (is_blocked(x + step_x, y) && is_blocked(x, y + step_y))
+            return true;
+        y += step_y;
+        x += step_x;
+        if (is_blocked(x, y))
+            return true;
+    } while (abs16(x - src.x) + abs16(y - src.y) > 1);
+    return false;
+}
+
+/* Walks a line that is not diagonal from the destination back to the source. Each step goes to the square nearer
+   to the line; when both are equally near and the first one blocks, the walk tries the other one. */
+static bool is_line_blocked(Location src, Location dst, bool (*is_blocked)(int16_t, int16_t))
+{
+    bool y_major = abs16(dst.y - src.y) > abs16(dst.x - src.x);
+    int16_t step_x = dst.x > src.x ? -1 : 1;
+    int16_t step_y = dst.y > src.y ? -1 : 1;
+    int16_t x = dst.x;
+    int16_t y = dst.y;
+    int16_t slope = get_offset_slope(dst.x - src.x, dst.y - src.y, y_major);
+    do {
+        int16_t error_x = abs16(get_offset_slope(x + step_x - src.x, y - src.y, y_major) - slope);
+        int16_t error_y = abs16(get_offset_slope(x - src.x, y + step_y - src.y, y_major) - slope);
+        if (error_y > error_x)
+            x += step_x;
+        else
+            y += step_y;
+        if (is_blocked(x, y)) {
+            if (error_x != error_y)
+                return true;
+            y -= step_y;
+            x += step_x;
+            if (is_blocked(x, y))
+                return true;
+        }
+    } while (abs16(x - src.x) + abs16(y - src.y) > 1);
+    return false;
+}
+
 /* Walks a line from the destination back to the source. Returns the square distance, or 0 when a square blocks. */
 static int16_t unblocked_distance(int16_t src_x, int16_t src_y, int16_t dst_x, int16_t dst_y,
                                   bool (*is_blocked)(int16_t, int16_t))
 {
     if (abs16(src_x - dst_x) + abs16(src_y - dst_y) <= 1)
         return 1;
-    int16_t dx = abs16(dst_x - src_x);
-    int16_t dy = abs16(dst_y - src_y);
-    bool y_major = dy > dx;
-    bool diagonal = dy == dx;
-    int16_t step_x = dst_x - src_x > 0 ? -1 : 1;
-    int16_t step_y = dst_y - src_y > 0 ? -1 : 1;
-    int16_t x = dst_x;
-    int16_t y = dst_y;
-    int16_t slope =
-        y_major ? get_line_slope(dst_y - src_y, dst_x - src_x) : get_line_slope(dst_x - src_x, dst_y - src_y);
-    do {
-        if (diagonal) {
-            if (is_blocked(x + step_x, y) && is_blocked(x, y + step_y))
-                return 0;
-            y += step_y;
-            x += step_x;
-            if (is_blocked(x, y))
-                return 0;
-        } else {
-            int16_t error_x =
-                y_major ? get_line_slope(y - src_y, x + step_x - src_x) : get_line_slope(x + step_x - src_x, y - src_y);
-            int16_t error_y =
-                y_major ? get_line_slope(y + step_y - src_y, x - src_x) : get_line_slope(x - src_x, y + step_y - src_y);
-            error_x = abs16(error_x - slope);
-            error_y = abs16(error_y - slope);
-            if (error_y > error_x)
-                x += step_x;
-            else
-                y += step_y;
-            if (is_blocked(x, y)) {
-                if (error_x != error_y)
-                    return 0;
-                y -= step_y;
-                x += step_x;
-                if (is_blocked(x, y))
-                    return 0;
-            }
-        }
-    } while (abs16(x - src_x) + abs16(y - src_y) > 1);
-    return group_get_square_distance(src_x, src_y, dst_x, dst_y);
+    Location src = {src_x, src_y};
+    Location dst = {dst_x, dst_y};
+    bool diagonal = abs16(dst_x - src_x) == abs16(dst_y - src_y);
+    bool blocked = diagonal ? is_diagonal_line_blocked(src, dst, is_blocked) : is_line_blocked(src, dst, is_blocked);
+    return blocked ? 0 : group_get_square_distance(src_x, src_y, dst_x, dst_y);
+}
+
+/* Does a creature (or any creature with -1) face the party? Each different direction of the group is looked at
+   once, the last one found first. */
+static bool is_party_in_view(uint16_t group, int16_t creature_index, int16_t x, int16_t y)
+{
+    uint8_t directions = active_of(group)->directions;
+    if (creature_index >= 0)
+        return group_is_destination_visible(group_cell(directions, creature_index), x, y, g_party_map_x, g_party_map_y);
+    uint16_t seen[GROUP_MAX_CREATURES];
+    int16_t count = 0;
+    for (int16_t i = rec_group_last_creature(group); i >= 0; i--) {
+        uint16_t direction = group_cell(directions, i);
+        bool known = false;
+        for (int16_t k = 0; k < count; k++)
+            known |= seen[k] == direction;
+        if (!known)
+            seen[count++] = direction;
+    }
+    while (count) {
+        count--;
+        if (group_is_destination_visible(seen[count], x, y, g_party_map_x, g_party_map_y))
+            return true;
+    }
+    return false;
+}
+
+/* Sight range of the creature: short against an invisible party, less in the dark without night vision. */
+static uint16_t get_sight_range(const CreatureInfo *info)
+{
+    uint16_t range = creature_sight_range(info);
+    if (g_party.invisibility_count && !(info->attributes & CREATURE_SEES_INVISIBLE))
+        return INVISIBLE_PARTY_SIGHT_RANGE;
+    if (!(info->attributes & CREATURE_NIGHT_VISION))
+        range -= g_party_light_level >> 1;
+    return range;
+}
+
+/* Does a party beyond the sight range escape the creature? An adjacent party adds random hearing and smell to the
+   range, and sometimes a bonus; then a random roll around the range decides. */
+static bool is_party_too_far(const GroupTurn *t, const CreatureInfo *info, uint16_t range)
+{
+    if (range >= t->distance_to_party)
+        return false;
+    if (t->distance_to_party == 1) {
+        uint16_t random1 = random16();
+        uint16_t random2 = random16();
+        range += random1 % (creature_hearing_range(info) + 1) + random2 % (creature_smell_range(info) + 1);
+        if (!(random16() & 7))
+            range += random_bit() + ADJACENT_SIGHT_BONUS;
+    }
+    return (uint16_t)(range + (random16() & 7) - SIGHT_ROLL_CENTER) <
+           t->distance_to_party; /* 16-bit wrap as in the original */
 }
 
 /* Distance to the party when a creature (or any creature with -1) sees it, else 0. Light, invisibility, and
@@ -938,47 +1025,10 @@ static int16_t unblocked_distance(int16_t src_x, int16_t src_y, int16_t dst_x, i
 static uint16_t visible_party_distance(const GroupTurn *t, uint16_t group, int16_t creature_index, int16_t x, int16_t y)
 {
     const CreatureInfo *info = group_info(group);
-    if (!(info->attributes & CREATURE_SIDE_ATTACK)) {
-        uint8_t directions = active_of(group)->directions;
-        uint16_t seen[GROUP_MAX_CREATURES];
-        int16_t count = 0;
-        if (creature_index < 0) {
-            for (int16_t i = rec_group_last_creature(group); i >= 0; i--) {
-                uint16_t direction = group_cell(directions, i);
-                bool known = false;
-                for (int16_t k = 0; k < count; k++)
-                    known |= seen[k] == direction;
-                if (!known)
-                    seen[count++] = direction;
-            }
-        } else {
-            seen[count++] = group_cell(directions, creature_index);
-        }
-        bool visible = false;
-        while (count && !visible) {
-            count--;
-            visible = group_is_destination_visible(seen[count], x, y, g_party_map_x, g_party_map_y);
-        }
-        if (!visible)
-            return 0;
-    }
-    uint16_t range = creature_sight_range(info);
-    if (g_party.invisibility_count && !(info->attributes & CREATURE_SEES_INVISIBLE))
-        range = INVISIBLE_PARTY_SIGHT_RANGE;
-    else if (!(info->attributes & CREATURE_NIGHT_VISION))
-        range -= g_party_light_level >> 1;
-    if (range < t->distance_to_party) {
-        if (t->distance_to_party == 1) {
-            uint16_t random1 = random16();
-            uint16_t random2 = random16();
-            range += random1 % (creature_hearing_range(info) + 1) + random2 % (creature_smell_range(info) + 1);
-            if (!(random16() & 7))
-                range += random_bit() + ADJACENT_SIGHT_BONUS;
-        }
-        if ((uint16_t)(range + (random16() & 7) - SIGHT_ROLL_CENTER) <
-            t->distance_to_party) /* 16-bit wrap as in the original */
-            return 0;
-    }
+    if (!(info->attributes & CREATURE_SIDE_ATTACK) && !is_party_in_view(group, creature_index, x, y))
+        return 0;
+    if (is_party_too_far(t, info, get_sight_range(info)))
+        return 0;
     return unblocked_distance(x, y, g_party_map_x, g_party_map_y, is_view_party_blocked);
 }
 
@@ -1013,6 +1063,50 @@ static int16_t get_smelled_party_direction(GroupTurn *t, const CreatureInfo *inf
     return -1;
 }
 
+/* Can the creature enter the square? Walls and stairs stop it, an open pit unless it levitates, a solid fake wall.
+   With allow_imaginary, an imaginary pit or fake wall does not stop it. */
+static bool is_square_open(const CreatureInfo *info, uint8_t square, bool allow_imaginary)
+{
+    int16_t type = rec_square_type(square);
+    bool imaginary_allowed = (square & PIT_IMAGINARY) && allow_imaginary;
+    return type != SQUARE_WALL && type != SQUARE_STAIRS &&
+           (type != SQUARE_PIT || imaginary_allowed || !(square & PIT_OPEN) ||
+            (info->attributes & CREATURE_LEVITATES)) &&
+           (type != SQUARE_FAKE_WALL || (square & FAKE_WALL_OPEN) || imaginary_allowed);
+}
+
+/* Is there a fluxcage on the square? */
+static bool has_flux_cage(int16_t x, int16_t y)
+{
+    for (uint16_t thing = map_get_square_first_thing(x, y); thing != THING_ENDOFLIST; thing = rec_thing_next(thing))
+        if (THING_TYPE(thing) == THING_EXPLOSION && rec_explosion_type(thing) == EXPLOSION_FLUXCAGE)
+            return true;
+    return false;
+}
+
+/* Does a wary creature avoid the open teleporter on the square? It does when the teleporter sends creatures to a
+   map that does not allow the creature type. */
+static bool is_teleporter_forbidden(const CreatureInfo *info, uint8_t square, int16_t x, int16_t y)
+{
+    if (rec_square_type(square) != SQUARE_TELEPORTER || !(square & TELEPORTER_OPEN) ||
+        creature_wariness(info) < WARINESS_AVOIDS_FORBIDDEN_TELEPORTER)
+        return false;
+    uint16_t teleporter = map_get_square_first_thing(x, y);
+    return (rec_teleporter_scope(teleporter) & TELEPORTER_SCOPE_CREATURES) &&
+           !group_is_allowed_on_map(last_turn.thing, rec_teleporter_target_map(teleporter));
+}
+
+/* Does the door on the square stop the creature? A door that is not destroyed stops a material creature taller than
+   its opening; at a door that is not vertical, each creature has height 1. */
+static bool is_door_closed_for(const CreatureInfo *info, uint8_t square, int16_t x, int16_t y)
+{
+    if (rec_square_type(square) != SQUARE_DOOR)
+        return false;
+    int16_t height = rec_door_is_vertical(map_get_square_first_thing(x, y)) ? creature_height(info->attributes) : 1;
+    int16_t state = rec_door_state(square);
+    return height < state && state != DOOR_DESTROYED && !(info->attributes & CREATURE_NON_MATERIAL);
+}
+
 /* Can the creature step one square in a direction? Lord Chaos stops at fluxcages. A wary creature avoids a
    teleporter to a map that does not allow its type. */
 static MovementTest test_movement(GroupTurn *t, int16_t direction, bool allow_imaginary)
@@ -1026,47 +1120,22 @@ static MovementTest test_movement(GroupTurn *t, int16_t direction, bool allow_im
     if (info->movement_ticks == CREATURE_IMMOBILE)
         return result;
     map_step(direction, 1, 0, &x, &y);
-    uint8_t square = 0;
-    int16_t type = SQUARE_WALL;
-    bool open = false;
-    if (x >= 0 && x < g_current_map_width && y >= 0 && y < g_current_map_height) {
-        square = rec_square_byte(g_current_map_index, x, y);
-        type = rec_square_type(square);
-        bool imaginary_allowed = (square & PIT_IMAGINARY) && allow_imaginary;
-        open = type != SQUARE_WALL && type != SQUARE_STAIRS &&
-               (type != SQUARE_PIT || imaginary_allowed || !(square & PIT_OPEN) ||
-                (info->attributes & CREATURE_LEVITATES)) &&
-               (type != SQUARE_FAKE_WALL || (square & FAKE_WALL_OPEN) || imaginary_allowed);
-    }
-    if (!open)
+    if (x < 0 || x >= g_current_map_width || y < 0 || y >= g_current_map_height)
         return result;
-    if (info->attributes & CREATURE_ARCHENEMY) {
-        for (uint16_t thing = map_get_square_first_thing(x, y); thing != THING_ENDOFLIST;
-             thing = rec_thing_next(thing)) {
-            if (THING_TYPE(thing) == THING_EXPLOSION && rec_explosion_type(thing) == EXPLOSION_FLUXCAGE) {
-                t->flux_cages[direction] = 1;
-                t->flux_cage_count++;
-                return result;
-            }
-        }
+    uint8_t square = rec_square_byte(g_current_map_index, x, y);
+    if (!is_square_open(info, square, allow_imaginary))
+        return result;
+    if ((info->attributes & CREATURE_ARCHENEMY) && has_flux_cage(x, y)) {
+        t->flux_cages[direction] = 1;
+        t->flux_cage_count++;
+        return result;
     }
-    if (type == SQUARE_TELEPORTER && (square & TELEPORTER_OPEN) &&
-        creature_wariness(info) >= WARINESS_AVOIDS_FORBIDDEN_TELEPORTER) {
-        uint16_t teleporter = map_get_square_first_thing(x, y);
-        if ((rec_teleporter_scope(teleporter) & TELEPORTER_SCOPE_CREATURES) &&
-            !group_is_allowed_on_map(last_turn.thing, rec_teleporter_target_map(teleporter)))
-            return result;
-    }
+    if (is_teleporter_forbidden(info, square, x, y))
+        return result;
     result.blocked_by_party = map_is_party_on((Location){x, y});
     last_blocked_by_party = result.blocked_by_party;
-    if (result.blocked_by_party)
+    if (result.blocked_by_party || is_door_closed_for(info, square, x, y))
         return result;
-    if (type == SQUARE_DOOR) {
-        int16_t height = rec_door_is_vertical(map_get_square_first_thing(x, y)) ? creature_height(info->attributes) : 1;
-        int16_t state = rec_door_state(square);
-        if (height < state && state != DOOR_DESTROYED && !(info->attributes & CREATURE_NON_MATERIAL))
-            return result;
-    }
     result.possible = map_find_thing((Location){x, y}, THING_GROUP) == THING_ENDOFLIST;
     return result;
 }
@@ -1176,13 +1245,53 @@ static void launch_creature_spell(const CreatureInfo *info, uint16_t explosion, 
     });
 }
 
+/* The champion that a melee attack hits, or -1: the champion in the attacked cell, or a random living champion
+   for a creature that attacks any champion. */
+static int16_t get_melee_target(const CreatureInfo *info, int16_t x, int16_t y, int16_t cell)
+{
+    if (!(info->attributes & CREATURE_ATTACK_ANY_CHAMPION))
+        return group_get_target_champion_index(x, y, cell);
+    int16_t champion_index = random_2bits();
+    for (int16_t tried = 0; tried < CHAMPION_MAX_COUNT; tried++) {
+        if (g_champions[champion_index].current_health)
+            return champion_index;
+        champion_index = (champion_index + 1) % CHAMPION_MAX_COUNT;
+    }
+    return -1;
+}
+
+/* A melee attack on a champion: a Giggler steals, another creature wounds the champion, who remembers the biggest
+   damage and the direction it came from. */
+static void attack_champion(uint16_t group, uint16_t type, int16_t champion_index, int16_t primary)
+{
+    if (type == CREATURE_GIGGLER) {
+        steal_from_champion(group, champion_index);
+        return;
+    }
+    int16_t damage = group_get_champion_damage(group, champion_index) + 1;
+    Champion *champion = &g_champions[champion_index];
+    if (champion->maximum_damage_received < damage) {
+        champion->maximum_damage_received = damage;
+        champion->direction_maximum_damage_received = direction_back(primary);
+    }
+}
+
+/* The attack sound of the creature type; a spell with a sound and no creature attack sound plays the spell sound. */
+static void play_attack_sound(const CreatureInfo *info, Location at, bool spell_sound)
+{
+    int16_t sound_index = get_sound_index(info);
+    int16_t sound = sound_index >= 0 ? tables_get_creature_sound(sound_index)->attack : -1;
+    if (sound != -1)
+        sound_request_play(sound, at, SOUND_MODE_AFTER_TICK, 0);
+    else if (spell_sound)
+        sound_request_play(SOUND_SPELL, at, SOUND_MODE_AFTER_TICK, 0);
+}
+
 /* One creature attacks: a melee hit (or theft) on a champion in front, or a spell projectile toward the party.
    Returns true when the creature attacked. */
 static bool is_creature_attacking(const GroupTurn *t, uint16_t group, int16_t x, int16_t y, int16_t creature_index)
 {
     int16_t primary = t->directions_to_party.primary;
-    int16_t spell = 0;
-    int16_t spell_sound = 1;
     g_last_creature_attack_time = g_game_time;
     uint16_t type = rec_group_creature_type(group);
     const CreatureInfo *info = tables_get_creature_info(type);
@@ -1190,43 +1299,16 @@ static bool is_creature_attacking(const GroupTurn *t, uint16_t group, int16_t x,
     int16_t cell = cells == CELL_CENTERED ? NORMALIZE(primary + random_bit())
                                           : direction_front_cell(primary, group_cell(cells, creature_index));
     if (creature_attack_range(info) <= 1 || (t->distance_to_party <= 1 && !random_bit())) {
-        int16_t champion_index;
-        if (!(info->attributes & CREATURE_ATTACK_ANY_CHAMPION)) {
-            champion_index = group_get_target_champion_index(x, y, cell);
-            if (champion_index < 0)
-                return false;
-        } else {
-            champion_index = random_2bits();
-            int16_t tried = 0;
-            while (tried < CHAMPION_MAX_COUNT && !g_champions[champion_index].current_health) {
-                champion_index = (champion_index + 1) % CHAMPION_MAX_COUNT;
-                tried++;
-            }
-            if (tried == CHAMPION_MAX_COUNT)
-                return false;
-        }
-        if (type == CREATURE_GIGGLER) {
-            steal_from_champion(group, champion_index);
-        } else {
-            int16_t damage = group_get_champion_damage(group, champion_index) + 1;
-            Champion *champion = &g_champions[champion_index];
-            if (champion->maximum_damage_received < damage) {
-                champion->maximum_damage_received = damage;
-                champion->direction_maximum_damage_received = direction_back(primary);
-            }
-        }
-    } else {
-        spell = 1;
-        CreatureSpell cast = get_creature_spell_explosion(type);
-        spell_sound = cast.sound;
-        launch_creature_spell(info, cast.explosion, (Location){x, y}, cell, primary);
+        int16_t champion_index = get_melee_target(info, x, y, cell);
+        if (champion_index < 0)
+            return false;
+        attack_champion(group, type, champion_index, primary);
+        play_attack_sound(info, (Location){x, y}, false);
+        return true;
     }
-    int16_t sound_index = get_sound_index(info);
-    int16_t sound = sound_index >= 0 ? tables_get_creature_sound(sound_index)->attack : -1;
-    if (sound != -1)
-        sound_request_play(sound, (Location){x, y}, SOUND_MODE_AFTER_TICK, 0);
-    else if (spell && spell_sound)
-        sound_request_play(SOUND_SPELL, (Location){x, y}, SOUND_MODE_AFTER_TICK, 0);
+    CreatureSpell cast = get_creature_spell_explosion(type);
+    launch_creature_spell(info, cast.explosion, (Location){x, y}, cell, primary);
+    play_attack_sound(info, (Location){x, y}, cast.sound);
     return true;
 }
 
