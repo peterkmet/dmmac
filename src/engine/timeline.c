@@ -89,7 +89,6 @@ void timeline_fix_chronology(uint16_t timeline_index)
     uint16_t count = g_timeline.count;
     uint16_t i = timeline_index;
     uint16_t slot = g_timeline.heap[i];
-    bool moved = false;
     if (count == 1)
         return;
     while (i) {
@@ -98,9 +97,9 @@ void timeline_fix_chronology(uint16_t timeline_index)
             break;
         g_timeline.heap[i] = g_timeline.heap[parent];
         i = parent;
-        moved = true;
     }
-    if (!moved)
+    /* An event that did not move up may move down. */
+    if (i == timeline_index)
         while (i <= (uint16_t)(count - 2) >> 1) { /* unsigned as in the original: no children below 2 entries */
             uint16_t child = 2 * i + 1;
             if (child + 1 < g_timeline.count && BEFORE(g_timeline.heap[child + 1], g_timeline.heap[child]))
