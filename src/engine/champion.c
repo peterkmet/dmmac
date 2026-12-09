@@ -341,10 +341,8 @@ static uint16_t get_candidate_slot(const Champion *c, uint16_t thing, uint16_t *
             slot = SLOT_POUCH_2;
         break;
     }
-    while (slot == THING_NONE || c->slots[slot] != THING_NONE) {
-        neck_free = allowed & tables_get_slot_mask(SLOT_NECK) && c->slots[SLOT_NECK] == THING_NONE;
+    while (slot == THING_NONE || c->slots[slot] != THING_NONE)
         slot = neck_free ? SLOT_NECK : (*next_backpack_slot)++;
-    }
     return slot;
 }
 
@@ -490,12 +488,12 @@ void champion_click_rebirth_panel(int16_t command)
     rec_sensor_set_type(mirror, SENSOR_DISABLED);
     if (g_party_champion_count == 1)
         g_last_party_movement_time = g_game_time;
-    if (command == PANEL_REINCARNATE && g_session.mode != GAME_MODE_TURNBASED)
-        champion_start_rename(index);
-    else if (command == PANEL_REINCARNATE)
+    if (command != PANEL_REINCARNATE)
+        print_champion_message(index, TEXT_RESURRECTED);
+    else if (g_session.mode == GAME_MODE_TURNBASED)
         champion_finish_reincarnate(index);
     else
-        print_champion_message(index, TEXT_RESURRECTED);
+        champion_start_rename(index);
 }
 
 void champion_start_rename(int16_t champion_index)
@@ -661,6 +659,15 @@ int16_t champion_get_skill_level(int16_t champion_index, int16_t skill_index, bo
     return level;
 }
 
+/* A priest or wizard level: more maximum mana, at most MAXIMUM_MANA, and more antimagic. */
+static void gain_spell_power(Champion *c, uint16_t level)
+{
+    c->maximum_mana += min16(random_2bits(), level - 1);
+    if (c->maximum_mana > MAXIMUM_MANA)
+        c->maximum_mana = MAXIMUM_MANA;
+    c->statistics[STAT_ANTIMAGIC][STAT_MAXIMUM] += random_2bits();
+}
+
 /* A new base skill level raises statistics, maximum health, stamina, and mana. */
 static void gain_level(int16_t champion_index, uint16_t base, uint16_t level)
 {
@@ -689,21 +696,17 @@ static void gain_level(int16_t champion_index, uint16_t base, uint16_t level)
         maximum[STAT_DEXTERITY][STAT_MAXIMUM] += r2;
         break;
     case SKILL_PRIEST:
+        stamina_gain /= PRIEST_STAMINA_GAIN_DIVISOR;
+        c->maximum_mana += level;
+        health_gain = level + ((level + 1) >> 1);
+        maximum[STAT_WISDOM][STAT_MAXIMUM] += r1;
+        gain_spell_power(c, level);
+        break;
     case SKILL_WIZARD:
-        if (base == SKILL_PRIEST) {
-            stamina_gain /= PRIEST_STAMINA_GAIN_DIVISOR;
-            c->maximum_mana += level;
-            health_gain = level + ((level + 1) >> 1);
-            maximum[STAT_WISDOM][STAT_MAXIMUM] += r1;
-        } else {
-            stamina_gain >>= WIZARD_STAMINA_GAIN_SHIFT;
-            c->maximum_mana += level + (level >> 1);
-            maximum[STAT_WISDOM][STAT_MAXIMUM] += r2;
-        }
-        c->maximum_mana += min16(random_2bits(), level - 1);
-        if (c->maximum_mana > MAXIMUM_MANA)
-            c->maximum_mana = MAXIMUM_MANA;
-        maximum[STAT_ANTIMAGIC][STAT_MAXIMUM] += random_2bits();
+        stamina_gain >>= WIZARD_STAMINA_GAIN_SHIFT;
+        c->maximum_mana += level + (level >> 1);
+        maximum[STAT_WISDOM][STAT_MAXIMUM] += r2;
+        gain_spell_power(c, level);
         break;
     }
     c->maximum_health += health_gain + random16() % ((health_gain >> 1) + 1);
@@ -1112,23 +1115,26 @@ static void fade_scents(void)
 }
 
 /* Mana comes back for stamina; wizard and priest levels and wisdom make it more likely. */
-static void regenerate_mana(uint16_t i, uint16_t chance)
+static void regenerate_mana(uint16_t champion_index, uint16_t chance)
 {
-    Champion *c = &g_champions[i];
-    if (c->current_mana < c->maximum_mana) {
-        int16_t levels = champion_get_skill_level(i, SKILL_WIZARD, false, false) +
-                         champion_get_skill_level(i, SKILL_PRIEST, false, false);
-        if (levels + c->statistics[STAT_WISDOM][STAT_CURRENT] <= chance)
-            return;
-        int16_t gain = c->maximum_mana / MANA_GAIN_DIVISOR;
-        if (g_session.party_sleeping)
-            gain *= 2;
-        gain++;
-        champion_decrement_stamina(i, max16(MANA_STAMINA_COST_MINIMUM, MANA_STAMINA_COST_BASE - levels) * gain);
-        c->current_mana += min16(gain, c->maximum_mana - c->current_mana);
-    } else if (c->current_mana > c->maximum_mana) {
+    Champion *c = &g_champions[champion_index];
+    if (c->current_mana > c->maximum_mana) {
         c->current_mana--;
+        return;
     }
+    if (c->current_mana == c->maximum_mana)
+        return;
+    int16_t levels = champion_get_skill_level(champion_index, SKILL_WIZARD, false, false) +
+                     champion_get_skill_level(champion_index, SKILL_PRIEST, false, false);
+    if (levels + c->statistics[STAT_WISDOM][STAT_CURRENT] <= chance)
+        return;
+    int16_t gain = c->maximum_mana / MANA_GAIN_DIVISOR;
+    if (g_session.party_sleeping)
+        gain *= 2;
+    gain++;
+    champion_decrement_stamina(champion_index,
+                               max16(MANA_STAMINA_COST_MINIMUM, MANA_STAMINA_COST_BASE - levels) * gain);
+    c->current_mana += min16(gain, c->maximum_mana - c->current_mana);
 }
 
 /* One step of food or water use. A starving champion uses it only in the last steps and loses stamina; a fed one
@@ -1147,9 +1153,9 @@ static int16_t use_supply(int16_t *supply, bool last_steps, int16_t use, int16_t
 }
 
 /* Food and water go down. Stamina comes back while fed, and goes down while starving. */
-static void consume_food_and_water(uint16_t i, uint16_t time)
+static void consume_food_and_water(uint16_t champion_index, uint16_t time)
 {
-    Champion *c = &g_champions[i];
+    Champion *c = &g_champions[champion_index];
     int16_t food = c->food;
     int16_t water = c->water;
     uint16_t steps = FOOD_WATER_LAST_STEPS;
@@ -1167,7 +1173,7 @@ static void consume_food_and_water(uint16_t i, uint16_t time)
         loss += use_supply(&c->food, last_steps, last_steps ? 2 : steps >> 1, rate);
         loss += use_supply(&c->water, last_steps, last_steps ? 1 : steps >> 2, rate);
     } while (--steps && c->current_stamina - loss < c->maximum_stamina);
-    champion_decrement_stamina(i, loss);
+    champion_decrement_stamina(champion_index, loss);
     if (c->food < FOOD_WATER_MINIMUM)
         c->food = FOOD_WATER_MINIMUM;
     if (c->water < FOOD_WATER_MINIMUM)
