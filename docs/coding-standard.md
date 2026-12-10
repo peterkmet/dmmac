@@ -288,7 +288,7 @@ before each commit. The check runs `clang-format --dry-run --Werror` with the `c
 ## Checks before a commit
 
 `make` (clang) and `make windows` (MinGW-w64 GCC) build with 0 warnings under `-Wall -Wextra -Werror
--Wshadow -Wmissing-prototypes -Wstrict-prototypes -Wvla -Wimplicit-fallthrough`.
+-Wshadow -Wmissing-prototypes -Wstrict-prototypes -Wvla -Wimplicit-fallthrough -Wformat=2 -Wcast-qual`.
 
 `make tidy` runs `clang-tidy` of Homebrew `llvm` with `.clang-tidy`: the clang static analyzer, the `bugprone`
 checks, unchecked results (`cert-err33-c`) and the cognitive complexity of a function. It fails on each

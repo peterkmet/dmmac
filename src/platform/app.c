@@ -185,7 +185,7 @@ static App app;
 
 /* A startup failure: the message goes to the log and to a message box (the Windows build has no console). Returns
    false for the caller to return. */
-static bool fail(const char *format, ...)
+__attribute__((format(printf, 1, 2))) static bool fail(const char *format, ...)
 {
     char text[FAIL_TEXT_SIZE];
     va_list args;

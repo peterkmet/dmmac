@@ -146,10 +146,10 @@ uint16_t g_dead_champions;
 /* Counts and sizes of the champion record parts. */
 #define CHAMPION_RECORD_WORD_COUNT 13
 #define CHAMPION_RECORD_SKILL_SIZE 6
-#define WORDS(c)                                                                                                       \
-    &(c)->enable_action_event_index, &(c)->hide_damage_received_event_index, (int16_t *)&(c)->attributes,              \
-        (int16_t *)&(c)->wounds, &(c)->current_health, &(c)->maximum_health, &(c)->current_stamina,                    \
-        &(c)->maximum_stamina, &(c)->current_mana, &(c)->maximum_mana, &(c)->action_defense, &(c)->food, &(c)->water
+#define WORDS(c, T)                                                                                                    \
+    &(c)->enable_action_event_index, &(c)->hide_damage_received_event_index, (T *)&(c)->attributes, (T *)&(c)->wounds, \
+        &(c)->current_health, &(c)->maximum_health, &(c)->current_stamina, &(c)->maximum_stamina, &(c)->current_mana,  \
+        &(c)->maximum_mana, &(c)->action_defense, &(c)->food, &(c)->water
 
 /* The name entry of a reincarnated champion; not saved, the game is frozen during the entry. */
 static struct {
@@ -182,7 +182,7 @@ void champion_pack(const Champion *c, uint8_t *bytes)
     bytes[CHAMPION_RECORD_DAMAGE_DIRECTION] = c->direction_maximum_damage_received;
     bytes[CHAMPION_RECORD_MAXIMUM_DAMAGE] = c->maximum_damage_received;
     bytes[CHAMPION_RECORD_POISON_EVENTS] = c->poison_event_count;
-    const int16_t *words[CHAMPION_RECORD_WORD_COUNT] = {WORDS(c)};
+    const int16_t *words[CHAMPION_RECORD_WORD_COUNT] = {WORDS(c, const int16_t)};
     for (int i = 0; i < CHAMPION_RECORD_WORD_COUNT; i++)
         wr16(bytes + CHAMPION_RECORD_WORDS + 2 * i, *words[i]);
     memcpy(bytes + CHAMPION_RECORD_STATISTICS, c->statistics, sizeof c->statistics);
@@ -212,7 +212,7 @@ void champion_unpack(const uint8_t *in, Champion *c)
     c->direction_maximum_damage_received = in[CHAMPION_RECORD_DAMAGE_DIRECTION];
     c->maximum_damage_received = in[CHAMPION_RECORD_MAXIMUM_DAMAGE];
     c->poison_event_count = in[CHAMPION_RECORD_POISON_EVENTS];
-    int16_t *words[CHAMPION_RECORD_WORD_COUNT] = {WORDS(c)};
+    int16_t *words[CHAMPION_RECORD_WORD_COUNT] = {WORDS(c, int16_t)};
     for (int i = 0; i < CHAMPION_RECORD_WORD_COUNT; i++)
         *words[i] = be16(in + CHAMPION_RECORD_WORDS + 2 * i);
     memcpy(c->statistics, in + CHAMPION_RECORD_STATISTICS, sizeof c->statistics);

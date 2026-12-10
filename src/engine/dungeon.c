@@ -416,23 +416,27 @@ uint8_t *dungeon_save(uint32_t *out_size)
    the record accessors; 0 when the descriptors do not fit. */
 static uint32_t count_saved_part_bytes(const uint8_t *data, uint32_t size)
 {
+    int16_t maps = data[HEADER_MAP_COUNT];
+    uint32_t descriptors = HEADER_BYTES + (uint32_t)maps * MAP_BYTES;
+    if (size < descriptors)
+        return 0;
+    /* The accessors read the writable dungeon globals, so they read a copy of the header and the map descriptors. */
+    uint8_t *copy = os_alloc(descriptors);
+    memcpy(copy, data, descriptors);
     uint8_t *saved_header = g_dungeon_header;
     uint8_t *saved_maps = g_dungeon_maps;
-    uint32_t total = 0;
-    g_dungeon_header = (uint8_t *)data;
-    g_dungeon_maps = (uint8_t *)data + HEADER_BYTES;
-    int16_t maps = dungeon_map_count();
-    if (size >= HEADER_BYTES + (uint32_t)maps * MAP_BYTES) {
-        uint32_t columns = 0;
-        for (int16_t m = 0; m < maps; m++)
-            columns += (uint32_t)dungeon_map_width(m);
-        total = HEADER_BYTES + (uint32_t)maps * MAP_BYTES + columns * 2 + (uint32_t)rec_dungeon_square_things() * 2 +
-                (uint32_t)count_text_words() * 2 + raw_map_bytes();
-        for (int16_t t = 0; t < THING_TYPE_COUNT; t++)
-            total += (uint32_t)rec_dungeon_thing_count(t) * g_thing_data_byte_count[t];
-    }
+    g_dungeon_header = copy;
+    g_dungeon_maps = copy + HEADER_BYTES;
+    uint32_t columns = 0;
+    for (int16_t m = 0; m < maps; m++)
+        columns += (uint32_t)dungeon_map_width(m);
+    uint32_t total = descriptors + columns * 2 + (uint32_t)rec_dungeon_square_things() * 2 +
+                     (uint32_t)count_text_words() * 2 + raw_map_bytes();
+    for (int16_t t = 0; t < THING_TYPE_COUNT; t++)
+        total += (uint32_t)rec_dungeon_thing_count(t) * g_thing_data_byte_count[t];
     g_dungeon_header = saved_header;
     g_dungeon_maps = saved_maps;
+    free(copy);
     return total;
 }
 

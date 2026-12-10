@@ -15,7 +15,7 @@ OsLogHook g_os_log_hook;
 OsFatalHook g_os_fatal_hook;
 
 /* Sends a formatted message to the hook, or to stderr without a hook. */
-static void report(OsLogHook hook, const char *format, va_list args)
+__attribute__((format(printf, 2, 0))) static void report(OsLogHook hook, const char *format, va_list args)
 {
     char message[OS_MESSAGE_SIZE];
     vsnprintf(message, sizeof message, format, args);

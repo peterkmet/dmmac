@@ -1,7 +1,7 @@
 # The Dungeon Master port: the game, the test library, the Windows build, the checks.
 CC          = clang
 BASE_CFLAGS = -std=c11 -Wall -Wextra -Werror -Wshadow -Wmissing-prototypes -Wstrict-prototypes -Wvla \
-              -Wimplicit-fallthrough -O2 -g
+              -Wimplicit-fallthrough -Wformat=2 -Wcast-qual -O2 -g
 CFLAGS      = $(BASE_CFLAGS)
 CPPFLAGS    = -isystem src/third_party -MMD -MP
 # The include path of a layer: its own public headers and those of the layers before it. A private *_internal.h

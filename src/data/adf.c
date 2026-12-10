@@ -85,15 +85,15 @@ static AdfVisit each_entry(const uint8_t *img, const uint8_t *folder, EntryVisit
 static AdfVisit match_name(const uint8_t *img, const uint8_t *entry, const char *name, void *ctx)
 {
     (void)img;
-    bool match = (int32_t)be32(entry + ADF_SEC_TYPE_OFFSET) != ADF_SEC_FOLDER && !file_compare_names(name, ctx);
+    bool match =
+        (int32_t)be32(entry + ADF_SEC_TYPE_OFFSET) != ADF_SEC_FOLDER && !file_compare_names(name, *(const char **)ctx);
     return match ? ADF_VISIT_STOP : ADF_VISIT_CONTINUE;
 }
 
 bool adf_has_file(const char *adf_path, const char *name)
 {
     uint8_t *img = load(adf_path);
-    bool found =
-        img && each_entry(img, img + ADF_ROOT_BLOCK * ADF_BLOCK_SIZE, match_name, (void *)name) == ADF_VISIT_STOP;
+    bool found = img && each_entry(img, img + ADF_ROOT_BLOCK * ADF_BLOCK_SIZE, match_name, &name) == ADF_VISIT_STOP;
     free(img);
     return found;
 }
